@@ -1,474 +1,742 @@
-import hashlib
-import random
-import time
-import json
-import sys
-import os
-import re
+"""
+HyperOS Bootloader Unlocker - GUI Version
+Copyright © 2026 SerdarOnline
+https://forum.miuiturkiye.net/uyeler/serdaronline.99036/
+MiuiTürkiye Forum: https://forum.miuiturkiye.net/
+"""
+
 import ctypes
+import html
+import json
+import os
+import sys
 import threading
-from datetime import datetime, timedelta, timezone
-import ntplib
-import pytz
-import urllib3
+import time
+from datetime import datetime, timedelta
+
+from PyQt5.QtCore import Qt, QThread, QTimer, QUrl, pyqtSignal
+from PyQt5.QtGui import QFont, QIcon, QPixmap
+from PyQt5.QtWidgets import (
+    QAction,
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QFrame,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSpinBox,
+    QSplashScreen,
+    QSystemTrayIcon,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 from selenium import webdriver
+from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException
 from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
-                             QHBoxLayout, QLabel, QLineEdit, QPushButton, 
-                             QTextEdit, QProgressBar, QGroupBox, QSpinBox,
-                             QMessageBox, QFrame, QSystemTrayIcon, QMenu, QAction, QCheckBox, QDialog, QSplashScreen)
-from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer
-from PyQt5.QtGui import QFont, QPalette, QColor, QIcon, QPixmap, QDesktopServices
-from PyQt5.QtCore import QUrl
 
-# ═══════════════════════════════════════════════════════════════════
-# 🔒 LİSANS KORUMA SİSTEMİ - By SerdarOnline
-# Bu kod SerdarOnline tarafından geliştirilmiştir.
-# Telif hakkı koruması aktiftir. Yetkisiz değişiklik yasaktır.
-# ═══════════════════════════════════════════════════════════════════
+from core import (
+    APP_NAME,
+    APP_VERSION,
+    BEIJING_TZ,
+    DEFAULT_SETTINGS,
+    DEFAULT_VERSION_CODE,
+    DEFAULT_VERSION_NAME,
+    PREWARM_URL,
+    TURKEY_TZ,
+    UNLOCK_URL,
+    SessionLogger,
+    build_headers,
+    check_author_integrity,
+    check_unlock_status,
+    create_http_pool,
+    current_beijing_time,
+    current_turkey_time,
+    generate_device_id,
+    get_resource_path,
+    get_user_agents,
+    load_settings,
+    measure_ping_samples,
+    next_beijing_midnight,
+    parse_apply_response,
+    prefetch_dns,
+    recommend_timing,
+    save_settings,
+    sync_beijing_time,
+)
 
-_LICENSE_SIGNATURE = "Q0hBUkFDVEVSaXplZEJ5U2VyZGFyT25saW5l"  # Base64: "CHARACTERizedBySerdarOnline"
-_AUTHOR_HASH = "db4d3b2745ec26c7dde4fc0896a35a22"  # MD5 of "By SerdarOnline"
-_INTEGRITY_KEY = "U2VyZGFyT25saW5l"  # Base64: "SerdarOnline"
-
-def _verify_license():
-    """Lisans doğrulama - Bu fonksiyon silinirse program çalışmaz"""
-    import base64
-    try:
-        # Signature kontrolü
-        decoded = base64.b64decode(_LICENSE_SIGNATURE).decode('utf-8')
-        if "SerdarOnline" not in decoded:
-            return False
-        
-        # Author hash kontrolü  
-        author_text = "By SerdarOnline"
-        calculated_hash = hashlib.md5(author_text.encode('utf-8')).hexdigest()
-        if calculated_hash != _AUTHOR_HASH:
-            return False
-        
-        # Integrity key kontrolü
-        integrity = base64.b64decode(_INTEGRITY_KEY).decode('utf-8')
-        if integrity != "SerdarOnline":
-            return False
-            
-        return True
-    except:
-        return False
-
-def _check_author_integrity():
-    """Yazar bilgisi kontrol - By SerdarOnline"""
-    if not _verify_license():
-        msg = (
-            "⚠️ LİSANS DOĞRULAMA HATASI\n\n"
-            "Bu yazılım SerdarOnline tarafından geliştirilmiştir.\n"
-            "Telif hakkı koruması ihlal edilmiştir.\n\n"
-            "Yetkisiz değişiklik tespit edildi.\n"
-            "Program sonlandırılıyor.\n\n"
-            "© 2026 SerdarOnline - Tüm hakları saklıdır."
-        )
-        ctypes.windll.user32.MessageBoxW(0, msg, "Lisans Hatası - By SerdarOnline", 0x10)
-        sys.exit(1)
 
 class TokenFetcherThread(QThread):
-    """Selenium ile token ve user ID çeken thread - By SerdarOnline"""
+    """Selenium ile token ve User ID çeken thread - By SerdarOnline"""
+
     log_signal = pyqtSignal(str, str)
     success_signal = pyqtSignal(str, str)  # token, user_id
     error_signal = pyqtSignal(str)
-    
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        _check_author_integrity()  # Lisans kontrolü
-    
+        check_author_integrity(gui_mode=True)
+        self._stop_event = threading.Event()
+
+    def stop(self):
+        self._stop_event.set()
+
+    def _create_driver(self, options):
+        """Önce Selenium Manager ile, başarısız olursa varsa webdriver-manager ile Chrome başlat."""
+        try:
+            self.log_signal.emit("🔄 ChromeDriver hazırlanıyor (Selenium Manager)...", "info")
+            return webdriver.Chrome(options=options)
+        except Exception as sm_error:
+            try:
+                from webdriver_manager.chrome import ChromeDriverManager
+            except ImportError:
+                raise sm_error
+
+            self.log_signal.emit(
+                f"⚠️ Selenium Manager başarısız, webdriver-manager deneniyor: {str(sm_error)[:120]}",
+                "warning",
+            )
+            driver_path = ChromeDriverManager().install()
+            return webdriver.Chrome(service=Service(driver_path), options=options)
+
     def run(self):
+        driver = None
         try:
             self.log_signal.emit("🌐 Tarayıcı açılıyor...", "info")
-            self.log_signal.emit("🔄 ChromeDriver güncelleniyor...", "info")
-            
+
             options = webdriver.ChromeOptions()
             options.add_argument("--start-maximized")
             options.add_argument("--disable-blink-features=AutomationControlled")
             options.add_argument("--disable-dev-shm-usage")
             options.add_argument("--no-sandbox")
-            options.add_experimental_option('excludeSwitches', ['enable-logging', 'enable-automation'])
-            options.add_experimental_option('useAutomationExtension', False)
-            
-            # ChromeDriver'ı yükle ve kur
-            try:
-                self.log_signal.emit("📥 ChromeDriver indiriliyor...", "info")
-                driver_path = ChromeDriverManager().install()
-                self.log_signal.emit("✅ ChromeDriver hazır", "success")
-            except Exception as driver_error:
-                error_msg = str(driver_error)
-                self.log_signal.emit(f"❌ ChromeDriver yüklenemedi: {error_msg[:150]}", "error")
-                self.log_signal.emit("💡 Çözüm: Chrome tarayıcınızı güncelleyin veya cache temizleyin", "warning")
-                raise
-            
-            driver = webdriver.Chrome(
-                service=Service(driver_path), 
-                options=options
-            )
-            
+            options.add_experimental_option("excludeSwitches", ["enable-logging", "enable-automation"])
+            options.add_experimental_option("useAutomationExtension", False)
+
+            driver = self._create_driver(options)
             driver.get("https://new.c.mi.com/global/")
-            self.log_signal.emit("✅ Tarayıcı açıldı. Lütfen giriş yapın...", "warning")
+            self.log_signal.emit("✅ Tarayıcı açıldı. Lütfen Xiaomi Community hesabınıza giriş yapın...", "warning")
             self.log_signal.emit("⏳ Token ve User ID bekleniyor...", "info")
-            
-            # Token ve User ID'yi bekle
+
             token = None
+            pop_token = None
             user_id = None
-            max_wait = 300  # 5 dakika maksimum bekleme
+            max_wait = 300
             wait_count = 0
-            
-            while (not token or not user_id) and wait_count < max_wait:
+
+            while wait_count < max_wait and not self._stop_event.is_set():
                 try:
+                    if not driver.window_handles:
+                        self.log_signal.emit("ℹ️ Tarayıcı penceresi kapatıldı, token alma iptal edildi.", "warning")
+                        self.error_signal.emit("Tarayıcı penceresi kapatıldı, token alma iptal edildi.")
+                        return
+
                     cookies = driver.get_cookies()
                     for cookie in cookies:
-                        if cookie['name'] == 'new_bbs_serviceToken':
-                            token = cookie['value']
-                        elif cookie['name'] == 'userId':
-                            user_id = cookie['value']
-                    
-                    # Eğer userId cookie'sinde yoksa, JavaScript ile almayı dene
+                        name = cookie.get("name")
+                        value = cookie.get("value")
+                        if not value:
+                            continue
+                        if name == "new_bbs_serviceToken":
+                            token = value
+                        elif name == "popRunToken" and not pop_token:
+                            pop_token = value
+                        elif name == "userId":
+                            user_id = value
+
+                    if not token and pop_token:
+                        token = pop_token
+
                     if token and not user_id:
                         try:
-                            # Local storage'dan userId'yi almayı dene
                             user_id = driver.execute_script(
                                 "return document.cookie.match(/userId=([^;]+)/)?.[1] || "
                                 "localStorage.getItem('userId') || "
                                 "sessionStorage.getItem('userId')"
                             )
-                        except:
+                        except Exception:
                             pass
-                    
+
+                    if not token:
+                        try:
+                            js_token = driver.execute_script(
+                                "return document.cookie.match(/new_bbs_serviceToken=([^;]+)/)?.[1] || "
+                                "document.cookie.match(/popRunToken=([^;]+)/)?.[1] || "
+                                "localStorage.getItem('new_bbs_serviceToken')"
+                            )
+                            if js_token:
+                                token = js_token
+                        except Exception:
+                            pass
+
                     if token and user_id:
                         self.log_signal.emit(f"✅ Token bulundu: {token[:30]}...", "success")
                         self.log_signal.emit(f"✅ User ID bulundu: {user_id}", "success")
                         break
-                        
+
+                except (InvalidSessionIdException, NoSuchWindowException):
+                    self.log_signal.emit("ℹ️ Tarayıcı penceresi kapatıldı, token alma iptal edildi.", "warning")
+                    self.error_signal.emit("Tarayıcı penceresi kapatıldı, token alma iptal edildi.")
+                    return
                 except Exception as e:
-                    pass
-                    
-                time.sleep(2)
+                    err_lower = str(e).lower()
+                    if any(k in err_lower for k in ("no such window", "target window already closed", "invalid session")):
+                        self.log_signal.emit("ℹ️ Tarayıcı penceresi kapatıldı, token alma iptal edildi.", "warning")
+                        self.error_signal.emit("Tarayıcı penceresi kapatıldı, token alma iptal edildi.")
+                        return
+
+                self._stop_event.wait(2.0)
                 wait_count += 2
-            
-            driver.quit()
-            
+
+            if self._stop_event.is_set():
+                self.log_signal.emit("⛔ Token alma işlemi durduruldu.", "warning")
+                return
+
             if token and user_id:
-                self.success_signal.emit(token, user_id)
+                self.success_signal.emit(token, str(user_id))
             else:
-                error_msg = "Token veya User ID bulunamadı. Lütfen düzgün giriş yaptığınızdan emin olun."
+                error_msg = "Token veya User ID zaman aşımında bulunamadı. Lütfen düzgün giriş yaptığınızdan emin olun."
                 self.log_signal.emit(f"❌ {error_msg}", "error")
                 self.error_signal.emit(error_msg)
-                
+
         except Exception as e:
             error_str = str(e)
-            
-            # ChromeDriver sürüm hatası kontrolü
             if "This version of ChromeDriver only supports Chrome version" in error_str:
                 error_msg = (
                     "ChromeDriver sürüm uyumsuzluğu!\n\n"
                     "Çözüm:\n"
-                    "1. Programı tekrar çalıştırın (otomatik güncellenecek)\n"
-                    "2. Chrome tarayıcınızı güncelleyin\n"
-                    "3. ChromeDriver cache'ini manuel silin:\n"
-                    "   Windows: %USERPROFILE%\\.wdm\\drivers\\"
+                    "1. Chrome tarayıcınızı güncelleyin (chrome://settings/help)\n"
+                    "2. Selenium paketini güncelleyin: pip install --upgrade selenium\n"
+                    "3. Gerekirse cache temizleyin (%USERPROFILE%\\.cache\\selenium)"
                 )
-            elif "session not created" in error_str:
+            elif "session not created" in error_str.lower():
                 error_msg = (
                     "Tarayıcı oturumu oluşturulamadı!\n\n"
                     "Çözüm:\n"
-                    "1. Chrome tarayıcısının kapalı olduğundan emin olun\n"
-                    "2. Programı tekrar başlatın\n"
-                    "3. Chrome'u güncelleyin"
+                    "1. Açık Chrome pencerelerini kapatıp tekrar deneyin\n"
+                    "2. Chrome tarayıcınızın güncel olduğundan emin olun\n"
+                    "3. Antivirüs/Güvenlik yazılımının ChromeDriver'ı engellemediğini doğrulayın"
                 )
             else:
                 error_msg = f"Tarayıcı hatası: {error_str}"
-            
+
             self.log_signal.emit(f"❌ {error_msg}", "error")
             self.error_signal.emit(error_msg)
+        finally:
+            if driver is not None:
+                try:
+                    driver.quit()
+                except Exception:
+                    pass
+
+
+class OptimizeThread(QThread):
+    """Arka planda çoklu ping ölçümü yapan thread."""
+
+    log_signal = pyqtSignal(str, str)
+    result_signal = pyqtSignal(dict)
+    error_signal = pyqtSignal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+    def run(self):
+        http = create_http_pool(maxsize=4, connect_timeout=3.0, read_timeout=3.0)
+        try:
+            self.log_signal.emit("📡 Bağlantı hızı ölçülüyor (ısınma + 5 örnek)...", "info")
+            stats = measure_ping_samples(http, url=PREWARM_URL, samples=5, timeout=3.0, warmup=True)
+            if not stats:
+                msg = "Ping testi başarısız oldu, sunucuya ulaşılamadı."
+                self.log_signal.emit(f"❌ {msg}", "error")
+                self.error_signal.emit(msg)
+                return
+
+            median_ms = stats["median_ms"]
+            feedtime_ms, stagger_ms, quality = recommend_timing(median_ms)
+            samples_str = ", ".join(f"{x:.0f}ms" for x in stats["samples_ms"])
+
+            self.log_signal.emit(f"📍 Örnekler (sgp-api.buy.mi.com): [{samples_str}]", "info")
+            self.log_signal.emit(
+                f"📊 Min: {stats['min_ms']:.0f}ms | Medyan: {median_ms:.0f}ms | Ort: {stats['avg_ms']:.0f}ms | Maks: {stats['max_ms']:.0f}ms",
+                "info",
+            )
+            self.log_signal.emit(f"✨ Optimizasyon Tamamlandı! Bağlantı: {quality}", "success")
+            self.log_signal.emit(f"   Önerilen Feed Time: {feedtime_ms}ms | Thread Aralığı: {stagger_ms}ms", "success")
+
+            self.result_signal.emit(
+                {
+                    "stats": stats,
+                    "feedtime_ms": feedtime_ms,
+                    "stagger_ms": stagger_ms,
+                    "quality": quality,
+                }
+            )
+        except Exception as e:
+            msg = f"Optimizasyon hatası: {e}"
+            self.log_signal.emit(f"❌ {msg}", "error")
+            self.error_signal.emit(msg)
+        finally:
+            try:
+                http.clear()
+            except Exception:
+                pass
+
+
+class StatusCheckThread(QThread):
+    """bl-switch/state üzerinden hesap ve token durumunu kontrol eden thread."""
+
+    log_signal = pyqtSignal(str, str)
+    result_signal = pyqtSignal(dict)
+
+    def __init__(self, token, user_id, version_code, version_name, timeout=5.0, parent=None):
+        super().__init__(parent)
+        self.token = token
+        self.user_id = user_id
+        self.version_code = version_code
+        self.version_name = version_name
+        self.timeout = timeout
+
+    def run(self):
+        http = create_http_pool(maxsize=2, connect_timeout=self.timeout, read_timeout=self.timeout + 2.0)
+        try:
+            self.log_signal.emit("🔍 Hesap ve token durumu sorgulanıyor (bl-switch/state)...", "info")
+            result = check_unlock_status(
+                http=http,
+                token=self.token,
+                user_id=self.user_id,
+                device_id=generate_device_id(),
+                timeout=self.timeout,
+                version_code=self.version_code,
+                version_name=self.version_name,
+            )
+
+            status = result.get("status")
+            msg = result.get("message", "")
+            if status in ("approved", "eligible"):
+                self.log_signal.emit(f"✅ {msg}", "success")
+            elif status in ("cooldown_or_quota", "ineligible", "unknown"):
+                self.log_signal.emit(f"⚠️ {msg}", "warning")
+            else:
+                self.log_signal.emit(f"❌ {msg}", "error")
+
+            self.result_signal.emit(result)
+        finally:
+            try:
+                http.clear()
+            except Exception:
+                pass
+
+
+class NtpSyncThread(QThread):
+    """Tüm NTP sunucularını ölçerek en hızlı sunucu ile saat senkronize eden thread."""
+
+    log_signal = pyqtSignal(str, str)
+    synced_signal = pyqtSignal(object, float, str, float)
+    error_signal = pyqtSignal(str)
+
+    def _on_ntp_result(self, server: str, rtt_ms, err):
+        if err is None and rtt_ms is not None:
+            self.log_signal.emit(f"[NTP] {server} {rtt_ms:.2f}ms", "info")
+        else:
+            self.log_signal.emit(f"[NTP] {server} başarısız ({err})", "warning")
+
+    def run(self):
+        try:
+            start_beijing, start_monotonic, server, rtt_ms = sync_beijing_time(on_result=self._on_ntp_result)
+            bj_str = start_beijing.strftime("%H:%M:%S")
+            tr_str = start_beijing.astimezone(TURKEY_TZ).strftime("%H:%M:%S")
+            self.log_signal.emit(
+                f"✅ En hızlı NTP: {server} ({rtt_ms:.2f}ms) | Pekin: {bj_str} | Türkiye: {tr_str}",
+                "success",
+            )
+            self.synced_signal.emit(start_beijing, start_monotonic, server, rtt_ms)
+        except Exception as e:
+            msg = f"NTP senkronizasyon hatası: {e}"
+            self.log_signal.emit(f"❌ {msg}", "error")
+            self.error_signal.emit(msg)
 
 
 class WorkerThread(QThread):
-    """Arka planda çalışan işçi thread - By SerdarOnline"""
-    log_signal = pyqtSignal(str, str)  # mesaj, renk
+    """Arka planda çalışan ana başvuru thread'i - By SerdarOnline"""
+
+    log_signal = pyqtSignal(str, str)
     progress_signal = pyqtSignal(int)
+    ntp_synced_signal = pyqtSignal(object, float, str, float)
     finished_signal = pyqtSignal(bool, str)  # başarı durumu, mesaj
-    
+
     def __init__(self, token, user_id, thread_count, feedtime_ms, test_mode=False, advanced_settings=None):
         super().__init__()
-        _check_author_integrity()  # Lisans kontrolü
+        check_author_integrity(gui_mode=True)
         self.token = token
         self.user_id = user_id
         self.thread_count = thread_count
         self.feedtime_ms = feedtime_ms
         self.test_mode = test_mode
-        self.is_running = True
-        self.device_id = hashlib.sha1(f"{random.random()}{time.time()}".encode()).hexdigest().upper()
-        
-        # Gelişmiş ayarları al veya varsayılan değerleri kullan
-        if advanced_settings is None:
-            advanced_settings = {
-                'failover_attempts': 2,
-                'staggered_delay_ms': 5,
-                'request_timeout': 2.0,
-                'dns_prefetch': True,
-                'regions': {'sgp': True, 'hyperos': True, 'ru': True, 'fra': True, 'in': True, 'us': True}
-            }
-        self.advanced_settings = advanced_settings
-        
-        self.UNLOCK_URL = "https://sgp-api.buy.mi.com/bbs/api/global/apply/bl-auth"
-        self.CHECK_URL = "https://sgp-api.buy.mi.com/bbs/api/global/user/bl-switch/state"
-        
-        # Dinamik User-Agent ve cihaz çeşitlendirmesi
-        self.user_agents = [
-            "Mozilla/5.0 (Linux; Android 14; Xiaomi 14 Pro) XiaomiCommunity/5.4.11",
-            "Mozilla/5.0 (Linux; Android 13; Redmi Note 12 Pro) XiaomiCommunity/5.4.11",
-            "Mozilla/5.0 (Linux; Android 14; Poco X6 Pro) XiaomiCommunity/5.4.11",
-            "Mozilla/5.0 (Linux; Android 13; Mi 13 Ultra) XiaomiCommunity/5.4.11",
-            "okhttp/4.12.0",
-            "okhttp/4.11.0"
-        ]
-        
-        # HTTP Pool Manager'i timeout ayarıyla oluştur
-        timeout_val = self.advanced_settings.get('request_timeout', 2.0)
-        self.http = urllib3.PoolManager(
+
+        settings = dict(DEFAULT_SETTINGS)
+        if isinstance(advanced_settings, dict):
+            settings.update(advanced_settings)
+        self.advanced_settings = settings
+
+        self.device_id = generate_device_id()
+        self.version_code = str(self.advanced_settings.get("version_code") or DEFAULT_VERSION_CODE).strip()
+        self.version_name = str(self.advanced_settings.get("version_name") or DEFAULT_VERSION_NAME).strip()
+        self.user_agents = get_user_agents(self.version_name)
+
+        self.stop_event = threading.Event()
+        self.success_event = threading.Event()
+        self.auth_failed_event = threading.Event()
+        self._result_lock = threading.Lock()
+        self._last_progress = -1
+
+        timeout_val = float(self.advanced_settings.get("request_timeout", 2.0))
+        self.http = create_http_pool(
             maxsize=self.thread_count + 5,
-            timeout=urllib3.Timeout(connect=timeout_val, read=timeout_val + 3),
-            retries=False
+            connect_timeout=timeout_val,
+            read_timeout=timeout_val + 3.0,
         )
-        
+
     def stop(self):
-        self.is_running = False
-    
-    def measure_ping(self):
-        """Ping ölçümü yap"""
-        try:
-            start = time.time()
-            self.http.request('HEAD', self.UNLOCK_URL, timeout=2.0)
-            ping_ms = (time.time() - start) * 1000
-            return ping_ms
-        except Exception as e:
-            self.log_signal.emit(f"⚠️ Ping ölçümü başarısız: {e}", "warning")
-            return None
-        
-    def send_request(self, thread_id, target_url, attempt=0):
-        """Hata durumunda diğer bölgelere otomatik zıplayan istek mekanizması"""
-        max_attempts = self.advanced_settings.get('failover_attempts', 2)
-        if not self.is_running or attempt > max_attempts:
+        self.stop_event.set()
+
+    def _emit_progress(self, value: int):
+        clamped = max(0, min(100, int(value)))
+        if clamped != self._last_progress:
+            self._last_progress = clamped
+            self.progress_signal.emit(clamped)
+
+    def send_request(self, thread_id: int, attempt: int = 0):
+        """Tekil başvuru isteği gönder ve yanıt koduna göre yönet."""
+        max_attempts = int(self.advanced_settings.get("retry_attempts", self.advanced_settings.get("failover_attempts", 2)))
+        if (
+            self.stop_event.is_set()
+            or self.success_event.is_set()
+            or self.auth_failed_event.is_set()
+            or attempt > max_attempts
+        ):
             return
-        
-        # Failover endpoint listesi (sadece çalışan ve doğrulanmış endpoint'ler)
-        endpoints = [
-            "https://sgp-api.buy.mi.com/bbs/api/global/apply/bl-auth",
-            "https://sgp-api.buy.mi.com/bbs/api/global/apply/bl-auth",
-            "https://sgp-api.buy.mi.com/bbs/api/global/apply/bl-auth"
-        ]
-        
-        # Dinamik User-Agent seçimi (thread_id'ye göre değişir)
+
         user_agent = self.user_agents[thread_id % len(self.user_agents)]
-        
-        headers = {
-            "Cookie": f"new_bbs_serviceToken={self.token};userId={self.user_id};versionCode=500411;versionName=5.4.11;deviceId={self.device_id};",
-            "User-Agent": user_agent,
-            "Content-Type": "application/json; charset=utf-8",
-            "Connection": "keep-alive"
-        }
-        body = json.dumps({"is_retry": True}).encode('utf-8')
-        
+        headers = build_headers(
+            token=self.token,
+            user_id=self.user_id,
+            device_id=self.device_id,
+            user_agent=user_agent,
+            version_code=self.version_code,
+            version_name=self.version_name,
+        )
+        body = json.dumps({"is_retry": True}).encode("utf-8")
+        timeout_val = float(self.advanced_settings.get("request_timeout", 2.0))
+
         try:
-            timeout_val = self.advanced_settings.get('request_timeout', 2.0)
-            resp = self.http.request('POST', target_url, headers=headers, body=body, timeout=timeout_val)
-            data = json.loads(resp.data.decode('utf-8'))
-            code = data.get("code")
-            
-            # DURUM 1: BAŞARI VEYA KOTA BİTMESİ (İstek ulaştı demektir)
-            if code == 0 or code == 100004:
-                server_date = resp.headers.get('Date', 'Bilinmiyor')
-                region = target_url.split('/')[2].split('.')[0]  # sgp-api, admin.m gibi
-                self.log_signal.emit(f"[T-{thread_id}] 🎯 Sunucu Yanıtladı ({region}): Kod {code} | Saat: {server_date}", "info")
-                
-                if code == 0:
-                    res = data.get("data", {}).get("apply_result")
-                    if res == 1:
-                        self.log_signal.emit("🎉 BAŞARILI! Kilit açma izni alındı!", "success")
-                        self.finished_signal.emit(True, "Bootloader kilit açma izni başarıyla alındı!")
-                    elif res == 3:
-                        self.log_signal.emit("⚠️ Kota dolmuş (Quota Reached)", "warning")
-                elif code == 100004:
-                    self.log_signal.emit(f"⚠️ [T-{thread_id}] Kota bitti (Kod: 100004)", "warning")
+            resp = self.http.request("POST", UNLOCK_URL, headers=headers, body=body, timeout=timeout_val)
+            server_date = resp.headers.get("Date", "Bilinmiyor")
+            parsed = parse_apply_response(resp.status, resp.data)
+            outcome = parsed["outcome"]
+
+            if outcome == "approved":
+                with self._result_lock:
+                    first_win = not self.success_event.is_set()
+                    self.success_event.set()
+                if first_win:
+                    self.log_signal.emit(
+                        f"🎯 [T-{thread_id}] Sunucu Onayı Alındı | Saat: {server_date}",
+                        "success",
+                    )
+                    self.log_signal.emit("🎉 BAŞARILI! Kilit açma izni alındı!", "success")
                 return
-            
-            # DURUM 2: SUNUCU YOĞUN VEYA HATA VERDİ (Failover tetikle)
-            elif code in [500, 502, 503, 429] or resp.status != 200:
-                try:
-                    next_index = (endpoints.index(target_url) + 1) % len(endpoints)
-                    next_url = endpoints[next_index]
-                except ValueError:
-                    # Eğer target_url listede yoksa ilk endpoint'i kullan
-                    next_url = endpoints[0]
-                
-                self.log_signal.emit(f"🔄 [T-{thread_id}] {target_url.split('/')[2]} Hatalı (Kod: {code})! Yedek sunucuya geçiliyor...", "warning")
-                time.sleep(0.05)  # 50ms bekle ve diğer sunucuya zıpla
-                return self.send_request(thread_id, next_url, attempt + 1)
-            
-            else:
-                # Bilinmeyen kod, logla ve devam et
-                self.log_signal.emit(f"[T-{thread_id}] Sunucu Yanıtı: {data}", "warning")
-        
+
+            if outcome == "quota_reached":
+                self.log_signal.emit(
+                    f"⚠️ [T-{thread_id}] {parsed['message']} | Saat: {server_date}",
+                    "warning",
+                )
+                return
+
+            if outcome == "blocked":
+                self.log_signal.emit(
+                    f"⛔ [T-{thread_id}] {parsed['message']} | Saat: {server_date}",
+                    "error",
+                )
+                return
+
+            if outcome == "auth_error":
+                with self._result_lock:
+                    first_auth_err = not self.auth_failed_event.is_set()
+                    self.auth_failed_event.set()
+                if first_auth_err:
+                    self.log_signal.emit(f"❌ [T-{thread_id}] {parsed['message']}", "error")
+                return
+
+            if outcome == "retryable":
+                if attempt < max_attempts and not self.stop_event.is_set() and not self.success_event.is_set():
+                    self.log_signal.emit(
+                        f"🔄 [T-{thread_id}] {parsed['message']} - Yeniden deneniyor ({attempt + 1}/{max_attempts})...",
+                        "warning",
+                    )
+                    if not self.stop_event.wait(0.05):
+                        self.send_request(thread_id, attempt + 1)
+                else:
+                    self.log_signal.emit(
+                        f"❌ [T-{thread_id}] Maksimum denemeye ulaşıldı: {parsed['message']}",
+                        "error",
+                    )
+                return
+
+            self.log_signal.emit(
+                f"ℹ️ [T-{thread_id}] {parsed['message']} | Saat: {server_date}",
+                "warning",
+            )
+
         except Exception as e:
-            # Bağlantı zaman aşımı veya ağ hatası olursa diğerine geç
-            try:
-                next_index = (endpoints.index(target_url) + 1) % len(endpoints)
-                next_url = endpoints[next_index]
-            except ValueError:
-                next_url = endpoints[0]
-            
-            self.log_signal.emit(f"📡 [T-{thread_id}] Bağlantı koptu ({str(e)[:30]}...), yedek sunucuya geçiliyor...", "warning")
-            return self.send_request(thread_id, next_url, attempt + 1)
-    
+            if attempt < max_attempts and not self.stop_event.is_set() and not self.success_event.is_set():
+                self.log_signal.emit(
+                    f"📡 [T-{thread_id}] Bağlantı hatası ({str(e)[:40]}), yeniden deneniyor ({attempt + 1}/{max_attempts})...",
+                    "warning",
+                )
+                if not self.stop_event.wait(0.05):
+                    self.send_request(thread_id, attempt + 1)
+            else:
+                self.log_signal.emit(f"❌ [T-{thread_id}] İstek başarısız: {str(e)[:80]}", "error")
+
     def attack_sequence(self):
-        """Tüm thread'leri başlat"""
-        self.log_signal.emit("\n🚀 === GLOBAL ÇOKLU BÖLGE SALDIRISI BAŞLATILDI === 🚀", "success")
-        
-        # Kullanıcı tarafından seçilen bölgeleri kullan
-        # NOT: Test sonuçlarına göre sadece sgp-api çalışıyor
-        all_endpoints = {
-            'sgp': "https://sgp-api.buy.mi.com/bbs/api/global/apply/bl-auth",      # ⭐⭐⭐ SADECE BU ÇALIŞIYOR!
-        }
-        
-        # Seçilen bölgeleri filtrele
-        regions_config = self.advanced_settings.get('regions', {})
-        endpoints = [url for key, url in all_endpoints.items() if regions_config.get(key, True)]
-        
-        # Eğer hiçbir bölge seçilmemişse varsayılan olarak hepsini kullan
-        if not endpoints:
-            endpoints = list(all_endpoints.values())
-            self.log_signal.emit("⚠️ Hiç bölge seçilmemiş, tüm bölgeler kullanılıyor", "warning")
-        
-        self.log_signal.emit(f"🌍 Kullanılacak bölge sayısı: {len(endpoints)}", "info")
-        
-        # Staggered delay ayarını al
-        staggered_delay = self.advanced_settings.get('staggered_delay_ms', 5) / 1000.0  # ms'den saniyeye çevir
-        
+        """Tüm thread'leri kademeli gecikme ile başlat."""
+        self.log_signal.emit("🚀 === BAŞVURU İSTEKLERİ BAŞLATILDI (sgp-api.buy.mi.com) === 🚀", "success")
+        staggered_delay = float(self.advanced_settings.get("staggered_delay_ms", 5)) / 1000.0
+
         threads = []
         for i in range(self.thread_count):
-            if not self.is_running:
+            if self.stop_event.is_set() or self.success_event.is_set() or self.auth_failed_event.is_set():
                 break
-            
-            # İstekleri mevcut tüm bölgeler arasında dengeli dağıt (Round Robin)
-            target_url = endpoints[i % len(endpoints)]
-            
-            t = threading.Thread(target=self.send_request, args=(i, target_url))
+
+            t = threading.Thread(target=self.send_request, args=(i,), daemon=True)
             threads.append(t)
             t.start()
-            
-            # 🔥 STAGGERED START: Her thread arasına ayarlanmış gecikme koy
+
             if staggered_delay > 0:
-                time.sleep(staggered_delay)
-            self.progress_signal.emit(int((i + 1) / self.thread_count * 100))
-        
+                if self.stop_event.wait(staggered_delay):
+                    break
+
+            self._emit_progress(int((i + 1) / self.thread_count * 100))
+
         for t in threads:
             t.join()
-            
-    def run(self):
-        """Ana işlem"""
+
+        self._emit_progress(100)
+
+    def _safe_prewarm(self):
         try:
-            # TEST MODU - Direkt istek gönder
+            self.http.request("HEAD", PREWARM_URL, retries=False, timeout=2.0)
+        except Exception:
+            pass
+
+    def _verify_post_status(self) -> bool:
+        """Sessiz onay durumunu tespit etmek için işlem sonrası bl-switch/state sorgula."""
+        self.log_signal.emit("🔎 İşlem sonrası hesap durumu doğrulanıyor (sessiz onay kontrolü)...", "info")
+        result = check_unlock_status(
+            http=self.http,
+            token=self.token,
+            user_id=self.user_id,
+            device_id=self.device_id,
+            timeout=5.0,
+            version_code=self.version_code,
+            version_name=self.version_name,
+        )
+        status = result.get("status")
+        msg = result.get("message", "")
+        if status == "approved":
+            self.log_signal.emit(f"🎉 SESSİZ ONAY TESPİT EDİLDİ! {msg}", "success")
+            return True
+        if status in ("eligible", "cooldown_or_quota", "ineligible"):
+            self.log_signal.emit(f"ℹ️ Doğrulama sonucu: {msg}", "warning")
+        else:
+            self.log_signal.emit(f"⚠️ Doğrulama sonucu: {msg}", "warning")
+        return False
+
+    def run(self):
+        """Ana iş akışı; her çıkış yolunda tam bir kez finished_signal yayar."""
+        try:
+            # TEST MODU
             if self.test_mode:
-                self.log_signal.emit("🧪 TEST MODU - Direkt istek gönderiliyor...", "warning")
+                self.log_signal.emit("🧪 TEST MODU - Beklemeden istek gönderiliyor...", "warning")
                 self.attack_sequence()
-                self.finished_signal.emit(True, "Test tamamlandı")
+
+                if self.stop_event.is_set():
+                    self.finished_signal.emit(False, "Test kullanıcı tarafından durduruldu.")
+                    return
+                if self.success_event.is_set():
+                    self.finished_signal.emit(True, "Test başarılı! Bootloader kilit açma izni alındı!")
+                    return
+                if self.auth_failed_event.is_set():
+                    self.finished_signal.emit(False, "Token geçersiz veya süresi dolmuş! Yeni token alıp tekrar deneyin.")
+                    return
+                if self.advanced_settings.get("check_status_after", True):
+                    if self._verify_post_status():
+                        self.finished_signal.emit(True, "Doğrulama başarılı! Kilit açma izni hesabınıza tanımlanmış!")
+                        return
+                self.finished_signal.emit(False, "Test tamamlandı, kilit açma izni alınamadı.")
                 return
-            
-            # 0. DNS Prefetching (Tüm endpoint'lere boş ping atarak DNS ön belleğe alınır)
-            self.log_signal.emit("🌐 DNS ön belleğe alınıyor...", "info")
-            dns_endpoints = [
-                "https://unlock.update.miui.com",
-                "https://global.unlock.update.miui.com",
-                "https://sgp-api.buy.mi.com"
-            ]
-            for endpoint in dns_endpoints:
-                try:
-                    self.http.request('HEAD', endpoint, retries=0, timeout=1.0)
-                except:
-                    pass  # DNS çözümü yapıldı, hata önemsiz
-            self.log_signal.emit("✅ DNS önbelleği hazır (3 ana sunucu)", "success")
-            
-            # 1. NTP Senkronizasyonu
-            self.log_signal.emit("⏰ Zaman senkronize ediliyor...", "info")
-            client = ntplib.NTPClient()
-            
+
+            # 0. DNS Prefetching
+            if self.advanced_settings.get("dns_prefetch", True):
+                self.log_signal.emit("🌐 DNS ön belleğe alınıyor...", "info")
+                if prefetch_dns(self.http, timeout=1.5):
+                    self.log_signal.emit("✅ DNS önbelleği hazır (sgp-api.buy.mi.com)", "success")
+                else:
+                    self.log_signal.emit("⚠️ DNS önbellekleme kısmen başarısız, devam ediliyor...", "warning")
+            else:
+                self.log_signal.emit("ℹ️ DNS ön bellekleme ayarlardan devre dışı bırakılmış.", "info")
+
+            if self.stop_event.is_set():
+                self.finished_signal.emit(False, "İşlem kullanıcı tarafından durduruldu.")
+                return
+
+            # 1. İşlem öncesi token ve hesap uygunluk kontrolü
+            if self.advanced_settings.get("check_status_before", True):
+                self.log_signal.emit("🔍 Başvuru öncesi token ve hesap durumu kontrol ediliyor...", "info")
+                pre_status = check_unlock_status(
+                    http=self.http,
+                    token=self.token,
+                    user_id=self.user_id,
+                    device_id=self.device_id,
+                    timeout=5.0,
+                    version_code=self.version_code,
+                    version_name=self.version_name,
+                )
+                status_code = pre_status.get("status")
+                status_msg = pre_status.get("message", "")
+
+                if status_code == "auth_error":
+                    self.log_signal.emit(f"❌ {status_msg}", "error")
+                    self.finished_signal.emit(False, status_msg)
+                    return
+                if status_code == "approved":
+                    self.log_signal.emit(f"🎉 {status_msg}", "success")
+                    self.finished_signal.emit(True, status_msg)
+                    return
+                if status_code == "eligible":
+                    self.log_signal.emit(f"✅ {status_msg}", "success")
+                else:
+                    self.log_signal.emit(f"⚠️ {status_msg} (Zamanlanmış denemeye devam ediliyor)", "warning")
+
+            if self.stop_event.is_set():
+                self.finished_signal.emit(False, "İşlem kullanıcı tarafından durduruldu.")
+                return
+
+            # 2. Çoklu NTP ile paralel hız ölçümü ve zaman senkronizasyonu
+            self.log_signal.emit("⏰ NTP sunucuları ölçülüyor ve Pekin saati senkronize ediliyor...", "info")
+
+            def _log_ntp(server, rtt_ms, err):
+                if err is None and rtt_ms is not None:
+                    self.log_signal.emit(f"[NTP] {server} {rtt_ms:.2f}ms", "info")
+                else:
+                    self.log_signal.emit(f"[NTP] {server} başarısız ({err})", "warning")
+
             try:
-                response = client.request('pool.ntp.org', version=3)
-                ntp_now = datetime.fromtimestamp(response.tx_time, timezone.utc)
-                beijing_tz = pytz.timezone("Asia/Shanghai")
-                start_beijing = ntp_now.astimezone(beijing_tz)
-                start_ts = time.time()
-                self.log_signal.emit(f"✅ Pekin Saati: {start_beijing.strftime('%Y-%m-%d %H:%M:%S')}", "success")
+                start_beijing, start_monotonic, ntp_server, rtt_ms = sync_beijing_time(on_result=_log_ntp)
+                self.ntp_synced_signal.emit(start_beijing, start_monotonic, ntp_server, rtt_ms)
+                tr_time = start_beijing.astimezone(TURKEY_TZ)
+                self.log_signal.emit(
+                    f"✅ En hızlı NTP: {ntp_server} ({rtt_ms:.2f}ms) | "
+                    f"Pekin: {start_beijing.strftime('%Y-%m-%d %H:%M:%S')} | "
+                    f"Türkiye: {tr_time.strftime('%H:%M:%S')}",
+                    "success",
+                )
             except Exception as e:
                 self.log_signal.emit(f"❌ NTP Hatası: {e}", "error")
                 self.finished_signal.emit(False, "Zaman senkronizasyonu başarısız!")
                 return
-            
-            # 2. Hedef zaman hesaplama
-            target_time = (start_beijing + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+            # 3. Hedef zaman hesaplama
+            target_time = next_beijing_midnight(start_beijing)
             trigger_time = target_time - timedelta(milliseconds=self.feedtime_ms)
-            
-            self.log_signal.emit(f"🎯 Hedef Saat: {target_time.strftime('%H:%M:%S')}", "info")
-            self.log_signal.emit(f"🚀 Tetiklenme: {trigger_time.strftime('%H:%M:%S.%f')}", "info")
-            self.log_signal.emit("⏳ Bekleniyor...", "info")
-            
-            # 3. Bekleme döngüsü
+
+            self.log_signal.emit(f"🎯 Hedef Saat (Pekin): {target_time.strftime('%Y-%m-%d %H:%M:%S')}", "info")
+            self.log_signal.emit(f"🚀 Tetiklenme: {trigger_time.strftime('%H:%M:%S.%f')[:-3]}", "info")
+            self.log_signal.emit("⏳ Hedef saat bekleniyor (sapmasız monotonic saat aktif)...", "info")
+
+            # 4. Bekleme döngüsü
             ping_checked = False
             warmed = False
-            
-            while self.is_running:
-                elapsed = time.time() - start_ts
-                current_beijing = start_beijing + timedelta(seconds=elapsed)
-                
-                # Progress bar güncelleme
-                time_until_trigger = (trigger_time - current_beijing).total_seconds()
-                if time_until_trigger > 0 and time_until_trigger < 3600:  # 1 saat içindeyse
-                    progress = int((3600 - time_until_trigger) / 3600 * 100)
-                    self.progress_signal.emit(progress)
-                
-                # Ping ölçümü (10 saniye öncesinde)
+
+            while not self.stop_event.is_set():
+                now_beijing = current_beijing_time(start_beijing, start_monotonic)
+                time_until_trigger = (trigger_time - now_beijing).total_seconds()
+
+                if 0 < time_until_trigger < 3600:
+                    self._emit_progress(int((3600.0 - time_until_trigger) / 3600.0 * 100))
+
                 if 9.5 < time_until_trigger < 10.0 and not ping_checked:
-                    ping_ms = self.measure_ping()
-                    if ping_ms:
-                        self.log_signal.emit(f"📡 Ping: {ping_ms:.2f} ms", "info")
+                    stats = measure_ping_samples(self.http, url=PREWARM_URL, samples=3, timeout=2.0, warmup=False)
+                    if stats:
+                        self.log_signal.emit(f"📡 Güncel Medyan Ping: {stats['median_ms']:.1f} ms", "info")
                     ping_checked = True
-                
-                # Connection pre-warming (2 saniye öncesinde)
+
                 if 1.5 < time_until_trigger < 2.0 and not warmed:
-                    self.log_signal.emit("🔥 Bağlantı ısıtılıyor...", "info")
-                    threading.Thread(target=lambda: self.http.request('GET', "https://sgp-api.buy.mi.com/generate_204")).start()
+                    self.log_signal.emit("🔥 Bağlantı önceden ısıtılıyor...", "info")
+                    threading.Thread(target=self._safe_prewarm, daemon=True).start()
                     warmed = True
-                
-                if current_beijing >= trigger_time:
+
+                if now_beijing >= trigger_time:
                     self.attack_sequence()
                     break
-                
-                time.sleep(0.001)
-                
+
+                # Kalan süre uzunsa daha az CPU harca; son 2 saniyede 1ms hassasiyete geç
+                if time_until_trigger > 2.5:
+                    self.stop_event.wait(0.05)
+                else:
+                    time.sleep(0.001)
+
+            # 5. Sonuç değerlendirme ve garanti edilen finished_signal
+            if self.stop_event.is_set():
+                self.finished_signal.emit(False, "İşlem kullanıcı tarafından durduruldu.")
+                return
+
+            if self.success_event.is_set():
+                self.finished_signal.emit(True, "Bootloader kilit açma izni başarıyla alındı!")
+                return
+
+            if self.auth_failed_event.is_set():
+                self.finished_signal.emit(False, "Token geçersiz veya süresi dolmuş! Yeni token alıp tekrar deneyin.")
+                return
+
+            if self.advanced_settings.get("check_status_after", True):
+                if not self.stop_event.wait(1.5):
+                    if self._verify_post_status():
+                        self.finished_signal.emit(
+                            True,
+                            "Doğrulama başarılı! Bootloader kilit açma izni hesabınıza tanımlanmış!",
+                        )
+                        return
+
+            self.finished_signal.emit(False, "Denemeler tamamlandı, kilit açma izni henüz alınamadı.")
+
         except Exception as e:
             self.log_signal.emit(f"❌ Kritik Hata: {e}", "error")
-            self.finished_signal.emit(False, str(e))
+            self.finished_signal.emit(False, f"Kritik hata: {e}")
+        finally:
+            try:
+                self.http.clear()
+            except Exception:
+                pass
 
 
 class AdvancedSettingsDialog(QDialog):
     """Gelişmiş ayarlar popup penceresi - By SerdarOnline"""
+
     def __init__(self, parent=None, current_settings=None):
         super().__init__(parent)
-        _check_author_integrity()  # Lisans kontrolü
+        check_author_integrity(gui_mode=True)
         self.setWindowTitle("🔧 Gelişmiş Ayarlar - By SerdarOnline")
         self.setModal(True)
-        self.setMinimumWidth(600)
-        
-        # Dark theme uygula
+        self.setMinimumWidth(620)
+
         self.setStyleSheet("""
             QDialog {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
@@ -477,8 +745,14 @@ class AdvancedSettingsDialog(QDialog):
             QLabel {
                 color: #e8e8e8;
             }
-            QSpinBox, QCheckBox {
+            QSpinBox, QCheckBox, QLineEdit {
                 color: #e8e8e8;
+            }
+            QLineEdit, QSpinBox {
+                padding: 6px 10px;
+                border: 2px solid #3d4463;
+                border-radius: 6px;
+                background-color: #1e1f35;
             }
             QPushButton {
                 padding: 10px 20px;
@@ -498,200 +772,243 @@ class AdvancedSettingsDialog(QDialog):
                                           stop:0 #1a5bb5, stop:1 #00b2df);
             }
         """)
-        
-        # Mevcut ayarları yükle veya varsayılanları kullan
-        if current_settings is None:
-            current_settings = {
-                'failover_attempts': 2,
-                'staggered_delay_ms': 5,
-                'request_timeout': 2.0,
-                'dns_prefetch': True,
-                'regions': {'sgp': True}
-            }
-        
-        self.init_ui(current_settings)
-    
+
+        merged = dict(DEFAULT_SETTINGS)
+        if isinstance(current_settings, dict):
+            merged.update(current_settings)
+
+        self.init_ui(merged)
+
     def init_ui(self, settings):
         layout = QVBoxLayout(self)
-        layout.setSpacing(15)
-        
-        # Başlık
+        layout.setSpacing(12)
+
         title = QLabel("⚙️ Gelişmiş Ayarlar")
-        title.setStyleSheet("font-size: 18px; font-weight: bold; color: #00d2ff; padding: 10px;")
+        title.setStyleSheet("font-size: 18px; font-weight: bold; color: #00d2ff; padding: 8px;")
         layout.addWidget(title)
-        
-        # Failover Denemesi
-        failover_layout = QHBoxLayout()
-        failover_label = QLabel("Failover Denemesi:")
-        failover_label.setMinimumWidth(150)
-        failover_label.setToolTip("Bir sunucu hata verdiğinde kaç farklı bölge denenir")
-        self.failover_spin = QSpinBox()
-        self.failover_spin.setMinimum(1)
-        self.failover_spin.setMaximum(5)
-        self.failover_spin.setValue(settings.get('failover_attempts', 2))
-        self.failover_spin.setSuffix(" deneme")
-        failover_layout.addWidget(failover_label)
-        failover_layout.addWidget(self.failover_spin)
-        failover_layout.addStretch()
-        layout.addLayout(failover_layout)
-        
-        # Thread Başlatma Gecikmesi (Staggered Start)
+
+        # Hata Yeniden Deneme
+        retry_layout = QHBoxLayout()
+        retry_label = QLabel("Hata Yeniden Deneme:")
+        retry_label.setMinimumWidth(180)
+        retry_label.setToolTip("Sunucu 5xx/429 veya ağ hatası verdiğinde aynı thread kaç kez yeniden dener")
+        self.retry_spin = QSpinBox()
+        self.retry_spin.setMinimum(0)
+        self.retry_spin.setMaximum(5)
+        self.retry_spin.setValue(int(settings.get("retry_attempts", 2)))
+        self.retry_spin.setSuffix(" deneme")
+        retry_layout.addWidget(retry_label)
+        retry_layout.addWidget(self.retry_spin)
+        retry_layout.addStretch()
+        layout.addLayout(retry_layout)
+
+        # Thread Aralığı
         stagger_layout = QHBoxLayout()
         stagger_label = QLabel("Thread Aralığı:")
-        stagger_label.setMinimumWidth(150)
-        stagger_label.setToolTip("Her thread arasındaki gecikme (ms)")
+        stagger_label.setMinimumWidth(180)
+        stagger_label.setToolTip("Her thread başlatılması arasındaki gecikme (ms)")
         self.stagger_spin = QSpinBox()
         self.stagger_spin.setMinimum(0)
         self.stagger_spin.setMaximum(50)
-        self.stagger_spin.setValue(settings.get('staggered_delay_ms', 5))
+        self.stagger_spin.setValue(int(settings.get("staggered_delay_ms", 5)))
         self.stagger_spin.setSuffix(" ms")
         stagger_layout.addWidget(stagger_label)
         stagger_layout.addWidget(self.stagger_spin)
         stagger_layout.addStretch()
         layout.addLayout(stagger_layout)
-        
+
         # İstek Timeout
         timeout_layout = QHBoxLayout()
         timeout_label = QLabel("İstek Timeout:")
-        timeout_label.setMinimumWidth(150)
+        timeout_label.setMinimumWidth(180)
         timeout_label.setToolTip("HTTP istekleri için maksimum bekleme süresi")
         self.timeout_spin = QSpinBox()
         self.timeout_spin.setMinimum(1)
         self.timeout_spin.setMaximum(10)
-        self.timeout_spin.setValue(int(settings.get('request_timeout', 2.0)))
+        self.timeout_spin.setValue(int(settings.get("request_timeout", 2.0)))
         self.timeout_spin.setSuffix(" saniye")
         timeout_layout.addWidget(timeout_label)
         timeout_layout.addWidget(self.timeout_spin)
         timeout_layout.addStretch()
         layout.addLayout(timeout_layout)
-        
-        # DNS Prefetch
-        dns_layout = QHBoxLayout()
-        self.dns_checkbox = QCheckBox("🌐 DNS Ön Belleğe Alma")
-        self.dns_checkbox.setChecked(settings.get('dns_prefetch', True))
-        self.dns_checkbox.setToolTip("Program başlamadan önce tüm bölgelerin DNS'ünü çöz")
-        dns_layout.addWidget(self.dns_checkbox)
-        dns_layout.addStretch()
-        layout.addLayout(dns_layout)
-        
-        # Bölge Seçimi
-        region_label = QLabel("🌍 Kullanılacak Bölgeler:")
-        region_label.setStyleSheet("font-weight: bold; margin-top: 10px; color: #00d2ff;")
+
+        # Xiaomi Community App Sürüm Başlıkları
+        version_layout = QHBoxLayout()
+        version_label = QLabel("Uygulama Sürümü (Cookie):")
+        version_label.setMinimumWidth(180)
+        version_label.setToolTip("Cookie başlığında gönderilen versionCode ve versionName değerleri")
+        self.version_code_input = QLineEdit(str(settings.get("version_code", DEFAULT_VERSION_CODE)))
+        self.version_code_input.setPlaceholderText("versionCode (ör. 500411)")
+        self.version_code_input.setMaximumWidth(140)
+        self.version_name_input = QLineEdit(str(settings.get("version_name", DEFAULT_VERSION_NAME)))
+        self.version_name_input.setPlaceholderText("versionName (ör. 5.4.11)")
+        self.version_name_input.setMaximumWidth(140)
+        version_layout.addWidget(version_label)
+        version_layout.addWidget(QLabel("Code:"))
+        version_layout.addWidget(self.version_code_input)
+        version_layout.addWidget(QLabel("Name:"))
+        version_layout.addWidget(self.version_name_input)
+        version_layout.addStretch()
+        layout.addLayout(version_layout)
+
+        # Checkboxes
+        self.dns_checkbox = QCheckBox("🌐 DNS Ön Belleğe Alma (sgp-api.buy.mi.com)")
+        self.dns_checkbox.setChecked(bool(settings.get("dns_prefetch", True)))
+        self.dns_checkbox.setToolTip("İşlem başlamadan önce DNS çözümlemesi ve ilk bağlantıyı hazırla")
+        layout.addWidget(self.dns_checkbox)
+
+        self.precheck_checkbox = QCheckBox("🔍 İşlem öncesi token ve hesap uygunluğunu kontrol et")
+        self.precheck_checkbox.setChecked(bool(settings.get("check_status_before", True)))
+        self.precheck_checkbox.setToolTip("Beklemeye geçmeden önce bl-switch/state üzerinden token geçerliliğini doğrular")
+        layout.addWidget(self.precheck_checkbox)
+
+        self.postcheck_checkbox = QCheckBox("🔎 İşlem sonrası sessiz onay doğrulaması yap")
+        self.postcheck_checkbox.setChecked(bool(settings.get("check_status_after", True)))
+        self.postcheck_checkbox.setToolTip("Yoğunlukta kota hatası dönüp arka planda onaylanan durumları yakalar")
+        layout.addWidget(self.postcheck_checkbox)
+
+        # Bölge Bilgisi
+        region_label = QLabel("🌍 API Bölgesi:")
+        region_label.setStyleSheet("font-weight: bold; margin-top: 6px; color: #00d2ff;")
         layout.addWidget(region_label)
-        
-        regions = settings.get('regions', {})
-        
-        # İlk satır: Sadece çalışan endpoint
-        regions_layout1 = QHBoxLayout()
-        self.region_sgp = QCheckBox("🇸🇬 Singapur API (SADECE BU ÇALIŞIYOR)")
-        self.region_sgp.setChecked(regions.get('sgp', True))
-        self.region_sgp.setEnabled(False)  # Devre dışı bırak, diğerleri çalışmıyor
-        self.region_sgp.setToolTip("sgp-api.buy.mi.com - Test edildi, çalışıyor")
-        
-        info_label = QLabel("⚠️ Diğer endpoint'ler şu anda çalışmıyor")
-        info_label.setStyleSheet("color: #ffc107; font-size: 11px;")
-        
-        regions_layout1.addWidget(self.region_sgp)
-        regions_layout1.addWidget(info_label)
-        regions_layout1.addStretch()
-        layout.addLayout(regions_layout1)
-        
+
+        region_info = QLabel("🇸🇬 Singapur Global API (sgp-api.buy.mi.com) - Doğrulanmış aktif endpoint ✅")
+        region_info.setStyleSheet("color: #28a745; font-size: 12px; padding-left: 4px;")
+        layout.addWidget(region_info)
+
         # Butonlar
         button_layout = QHBoxLayout()
         button_layout.addStretch()
-        
+
         self.ok_button = QPushButton("✅ Tamam")
         self.ok_button.setMinimumWidth(120)
         self.ok_button.setMinimumHeight(35)
         self.ok_button.clicked.connect(self.accept)
-        
+
         self.cancel_button = QPushButton("❌ İptal")
         self.cancel_button.setMinimumWidth(120)
         self.cancel_button.setMinimumHeight(35)
         self.cancel_button.clicked.connect(self.reject)
-        
+
         button_layout.addWidget(self.ok_button)
         button_layout.addWidget(self.cancel_button)
         layout.addLayout(button_layout)
-    
+
     def get_settings(self):
-        """Dialog'dan ayarları al"""
+        """Dialog'dan ayarları al."""
+        v_code = self.version_code_input.text().strip() or DEFAULT_VERSION_CODE
+        v_name = self.version_name_input.text().strip() or DEFAULT_VERSION_NAME
         return {
-            'failover_attempts': self.failover_spin.value(),
-            'staggered_delay_ms': self.stagger_spin.value(),
-            'request_timeout': float(self.timeout_spin.value()),
-            'dns_prefetch': self.dns_checkbox.isChecked(),
-            'regions': {
-                'sgp': True  # Sadece bu çalışıyor
-            }
+            "retry_attempts": self.retry_spin.value(),
+            "staggered_delay_ms": self.stagger_spin.value(),
+            "request_timeout": float(self.timeout_spin.value()),
+            "dns_prefetch": self.dns_checkbox.isChecked(),
+            "check_status_before": self.precheck_checkbox.isChecked(),
+            "check_status_after": self.postcheck_checkbox.isChecked(),
+            "version_code": v_code,
+            "version_name": v_name,
         }
 
 
 class HyperOSUnlockerGUI(QMainWindow):
     """Ana pencere sınıfı - Copyright © 2026 SerdarOnline"""
+
     def __init__(self):
         super().__init__()
-        _check_author_integrity()  # Lisans kontrolü
+        check_author_integrity(gui_mode=True)
         self.worker = None
-        
-        # Log dosyası için hazırlık (EXE'nin yanında)
-        if getattr(sys, 'frozen', False):
-            # EXE olarak çalışıyor
-            base_dir = os.path.dirname(sys.executable)
-        else:
-            # Script olarak çalışıyor
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-        
-        log_dir = os.path.join(base_dir, "logs")
-        os.makedirs(log_dir, exist_ok=True)
-        
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.log_file_path = os.path.join(log_dir, f"hyperosunlocker_{timestamp}.log")
-        
-        # Log dosyasına başlangıç bilgisi yaz
-        with open(self.log_file_path, 'w', encoding='utf-8') as f:
-            f.write("="*60 + "\n")
-            f.write("HyperOS Bootloader Unlocker - Log Dosyası\n")
-            f.write(f"Başlangıç: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-            f.write("Copyright © 2026 SerdarOnline\n")
-            f.write("="*60 + "\n\n")
-        
-        # Gelişmiş ayarlar için varsayılan değerler
-        self.advanced_settings = {
-            'failover_attempts': 2,
-            'staggered_delay_ms': 5,
-            'request_timeout': 2.0,
-            'dns_prefetch': True,
-            'regions': {
-                'sgp': True,  # Sadece bu endpoint çalışıyor
-            }
-        }
-        
+        self.token_fetcher = None
+        self.optimize_thread = None
+        self.status_thread = None
+        self.ntp_sync_thread = None
+
+        self.ntp_beijing_base = None
+        self.ntp_monotonic_base = None
+        self.ntp_source_info = "Yerel Saat"
+
+        self.logger = SessionLogger("hyperosunlocker")
+        self.log_file_path = self.logger.file_path
+        self.advanced_settings = load_settings()
+
         self.init_ui()
-        
+
+        self.clock_timer = QTimer(self)
+        self.clock_timer.timeout.connect(self.update_clocks)
+        self.clock_timer.start(200)
+        self.update_clocks()
+        QTimer.singleShot(300, lambda: self.sync_ntp_clock(silent=True))
+
     def init_ui(self):
-        self.setWindowTitle("🔓 HyperOS Bootloader Unlocker - By SerdarOnline")
-        self.setGeometry(100, 100, 900, 700)
+        self.setWindowTitle(f"🔓 {APP_NAME} v{APP_VERSION} - By SerdarOnline")
+        self.setGeometry(100, 100, 920, 740)
         self.setStyleSheet(self.get_stylesheet())
-        
-        # Ana widget ve layout
+
         main_widget = QWidget()
         self.setCentralWidget(main_widget)
         main_layout = QVBoxLayout(main_widget)
-        main_layout.setSpacing(15)
+        main_layout.setSpacing(14)
         main_layout.setContentsMargins(20, 20, 20, 20)
-        
-        # Başlık
-        title_label = QLabel("🔓 HyperOS Bootloader Unlocker")
-        title_label.setObjectName("title")
-        title_label.setAlignment(Qt.AlignCenter)
-        main_layout.addWidget(title_label)
-        
+
+        # Kompakt Üst Başlık + Canlı Pekin & Türkiye Saatleri
+        header_frame = QFrame()
+        header_frame.setObjectName("headerBar")
+        header_layout = QHBoxLayout(header_frame)
+        header_layout.setContentsMargins(14, 10, 14, 10)
+        header_layout.setSpacing(10)
+
+        title_label = QLabel(f"🔓 {APP_NAME}")
+        title_label.setObjectName("headerTitle")
+        title_label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+        header_layout.addWidget(title_label)
+
+        header_layout.addStretch()
+
+        self.beijing_clock_box = QFrame()
+        self.beijing_clock_box.setObjectName("clockBox")
+        self.beijing_clock_box.setToolTip("Pekin Saati (UTC+8) - Başlangıç senkronu bekleniyor")
+        bj_layout = QVBoxLayout(self.beijing_clock_box)
+        bj_layout.setContentsMargins(10, 4, 10, 4)
+        bj_layout.setSpacing(1)
+        bj_caption = QLabel("🇨🇳 PEKİN (UTC+8)")
+        bj_caption.setObjectName("clockCaption")
+        bj_caption.setAlignment(Qt.AlignCenter)
+        self.beijing_clock_label = QLabel("--:--:--")
+        self.beijing_clock_label.setObjectName("beijingClock")
+        self.beijing_clock_label.setAlignment(Qt.AlignCenter)
+        bj_layout.addWidget(bj_caption)
+        bj_layout.addWidget(self.beijing_clock_label)
+        header_layout.addWidget(self.beijing_clock_box)
+
+        self.turkey_clock_box = QFrame()
+        self.turkey_clock_box.setObjectName("clockBox")
+        self.turkey_clock_box.setToolTip("Türkiye Saati (UTC+3) - Başlangıç senkronu bekleniyor")
+        tr_layout = QVBoxLayout(self.turkey_clock_box)
+        tr_layout.setContentsMargins(10, 4, 10, 4)
+        tr_layout.setSpacing(1)
+        tr_caption = QLabel("🇹🇷 TÜRKİYE (UTC+3)")
+        tr_caption.setObjectName("clockCaption")
+        tr_caption.setAlignment(Qt.AlignCenter)
+        self.turkey_clock_label = QLabel("--:--:--")
+        self.turkey_clock_label.setObjectName("turkeyClock")
+        self.turkey_clock_label.setAlignment(Qt.AlignCenter)
+        tr_layout.addWidget(tr_caption)
+        tr_layout.addWidget(self.turkey_clock_label)
+        header_layout.addWidget(self.turkey_clock_box)
+
+        self.ntp_refresh_button = QPushButton("🔄")
+        self.ntp_refresh_button.setObjectName("ntpRefreshButton")
+        self.ntp_refresh_button.setFixedSize(36, 36)
+        self.ntp_refresh_button.setToolTip("NTP sunucularını ölç ve saatleri senkronize et")
+        self.ntp_refresh_button.clicked.connect(lambda: self.sync_ntp_clock(silent=False))
+        header_layout.addWidget(self.ntp_refresh_button)
+
+        main_layout.addWidget(header_frame)
+
         # Ayarlar Paneli
         settings_group = QGroupBox("⚙️ Ayarlar")
         settings_group.setObjectName("groupBox")
         settings_layout = QVBoxLayout()
-        
+
         # Otomatik Token Al Butonu
         auto_token_layout = QHBoxLayout()
         self.auto_token_button = QPushButton("🔑 Otomatik Token ve User ID Al")
@@ -700,87 +1017,104 @@ class HyperOSUnlockerGUI(QMainWindow):
         self.auto_token_button.clicked.connect(self.fetch_token_automatically)
         auto_token_layout.addWidget(self.auto_token_button)
         settings_layout.addLayout(auto_token_layout)
-        
+
         # Token girişi
         token_layout = QHBoxLayout()
         token_label = QLabel("Token:")
-        token_label.setMinimumWidth(100)
+        token_label.setMinimumWidth(110)
         self.token_input = QLineEdit()
         self.token_input.setPlaceholderText("new_bbs_serviceToken değerini buraya yapıştırın")
         token_layout.addWidget(token_label)
         token_layout.addWidget(self.token_input)
         settings_layout.addLayout(token_layout)
-        
+
         # User ID girişi
         userid_layout = QHBoxLayout()
         userid_label = QLabel("User ID:")
-        userid_label.setMinimumWidth(100)
+        userid_label.setMinimumWidth(110)
         self.userid_input = QLineEdit()
         self.userid_input.setPlaceholderText("Kullanıcı ID'niz")
         userid_layout.addWidget(userid_label)
         userid_layout.addWidget(self.userid_input)
         settings_layout.addLayout(userid_layout)
-        
-        # Thread Count
-        thread_layout = QHBoxLayout()
+
+        # Token & User ID kaydetme seçeneği
+        creds_layout = QHBoxLayout()
+        self.save_creds_checkbox = QCheckBox("💾 Token ve User ID'yi kaydet (settings.json)")
+        self.save_creds_checkbox.setStyleSheet("color: #b8b8d1; font-size: 12px;")
+        self.save_creds_checkbox.setChecked(bool(self.advanced_settings.get("save_credentials", False)))
+        if self.save_creds_checkbox.isChecked():
+            self.token_input.setText(str(self.advanced_settings.get("token", "")))
+            self.userid_input.setText(str(self.advanced_settings.get("user_id", "")))
+        creds_layout.addWidget(self.save_creds_checkbox)
+        creds_layout.addStretch()
+        settings_layout.addLayout(creds_layout)
+
+        # Thread Count & Feedtime yan yana
+        timing_row = QHBoxLayout()
         thread_label = QLabel("Thread Sayısı:")
-        thread_label.setMinimumWidth(100)
+        thread_label.setMinimumWidth(110)
         self.thread_spin = QSpinBox()
         self.thread_spin.setMinimum(1)
         self.thread_spin.setMaximum(50)
-        self.thread_spin.setValue(10)
-        thread_layout.addWidget(thread_label)
-        thread_layout.addWidget(self.thread_spin)
-        thread_layout.addStretch()
-        settings_layout.addLayout(thread_layout)
-        
-        # Feedtime
-        feedtime_layout = QHBoxLayout()
+        self.thread_spin.setValue(int(self.advanced_settings.get("thread_count", 10)))
+
         feedtime_label = QLabel("Feedtime (ms):")
         feedtime_label.setMinimumWidth(100)
         self.feedtime_spin = QSpinBox()
         self.feedtime_spin.setMinimum(0)
         self.feedtime_spin.setMaximum(5000)
-        self.feedtime_spin.setValue(450)
-        feedtime_layout.addWidget(feedtime_label)
-        feedtime_layout.addWidget(self.feedtime_spin)
-        feedtime_layout.addStretch()
-        settings_layout.addLayout(feedtime_layout)
-        
-        # Otomatik Optimizasyon Butonu
-        optimize_layout = QHBoxLayout()
+        self.feedtime_spin.setValue(int(self.advanced_settings.get("feedtime_ms", 450)))
+
+        timing_row.addWidget(thread_label)
+        timing_row.addWidget(self.thread_spin)
+        timing_row.addSpacing(20)
+        timing_row.addWidget(feedtime_label)
+        timing_row.addWidget(self.feedtime_spin)
+        timing_row.addStretch()
+        settings_layout.addLayout(timing_row)
+
+        # Otomatik Optimizasyon ve Durum Kontrolü Butonları
+        tools_layout = QHBoxLayout()
         self.optimize_button = QPushButton("⚡ Otomatik Optimizasyon (Ping Testi)")
         self.optimize_button.setObjectName("optimizeButton")
-        self.optimize_button.setMinimumHeight(35)
-        self.optimize_button.setToolTip("Bağlantı hızına göre Feed Time ve Thread Aralığını optimize eder")
+        self.optimize_button.setMinimumHeight(36)
+        self.optimize_button.setToolTip("5 örnekle ping ölçümü yapıp Feed Time ve Thread Aralığını otomatik ayarlar")
         self.optimize_button.clicked.connect(self.auto_optimize_settings)
-        optimize_layout.addWidget(self.optimize_button)
-        settings_layout.addLayout(optimize_layout)
-        
+
+        self.status_check_button = QPushButton("🔍 Durum Kontrol Et")
+        self.status_check_button.setObjectName("statusCheckButton")
+        self.status_check_button.setMinimumHeight(36)
+        self.status_check_button.setToolTip("Token geçerliliğini ve hesap başvuru uygunluğunu kontrol eder")
+        self.status_check_button.clicked.connect(self.check_account_status)
+
+        tools_layout.addWidget(self.optimize_button)
+        tools_layout.addWidget(self.status_check_button)
+        settings_layout.addLayout(tools_layout)
+
         settings_group.setLayout(settings_layout)
         main_layout.addWidget(settings_group)
-        
+
         # Gelişmiş Ayarlar Butonu
         advanced_button_layout = QHBoxLayout()
         self.advanced_button = QPushButton("🔧 Gelişmiş Ayarlar...")
         self.advanced_button.setObjectName("advancedButton")
-        self.advanced_button.setMinimumHeight(40)
+        self.advanced_button.setMinimumHeight(38)
         self.advanced_button.clicked.connect(self.open_advanced_settings)
         advanced_button_layout.addWidget(self.advanced_button)
         main_layout.addLayout(advanced_button_layout)
-        
+
         # Progress Bar
         self.progress_bar = QProgressBar()
         self.progress_bar.setValue(0)
         self.progress_bar.setTextVisible(True)
         main_layout.addWidget(self.progress_bar)
-        
+
         # Log Alanı
         log_group = QGroupBox("📋 İşlem Günlüğü")
         log_group.setObjectName("groupBox")
         log_layout = QVBoxLayout()
-        
-        # Log dosya yolu bilgisi
+
         log_file_info = QLabel(f"📁 Loglar kaydediliyor: {os.path.basename(self.log_file_path)}")
         log_file_info.setStyleSheet("""
             QLabel {
@@ -792,47 +1126,47 @@ class HyperOSUnlockerGUI(QMainWindow):
         """)
         log_file_info.setToolTip(self.log_file_path)
         log_layout.addWidget(log_file_info)
-        
+
         self.log_text = QTextEdit()
         self.log_text.setReadOnly(True)
-        self.log_text.setMinimumHeight(250)
+        self.log_text.setMinimumHeight(230)
         log_layout.addWidget(self.log_text)
-        
+
         log_group.setLayout(log_layout)
         main_layout.addWidget(log_group)
-        
+
         # Kontrol Butonları
         button_layout = QHBoxLayout()
-        
+
         self.start_button = QPushButton("🚀 Başlat")
         self.start_button.setObjectName("startButton")
         self.start_button.setMinimumHeight(45)
         self.start_button.clicked.connect(self.start_process)
-        
+
         self.stop_button = QPushButton("⛔ Durdur")
         self.stop_button.setObjectName("stopButton")
         self.stop_button.setMinimumHeight(45)
         self.stop_button.setEnabled(False)
         self.stop_button.clicked.connect(self.stop_process)
-        
+
         self.test_button = QPushButton("🧪 Test Et")
         self.test_button.setObjectName("testButton")
         self.test_button.setMinimumHeight(45)
         self.test_button.clicked.connect(self.test_process)
-        
+
         self.clear_button = QPushButton("🗑️ Temizle")
         self.clear_button.setObjectName("clearButton")
         self.clear_button.setMinimumHeight(45)
         self.clear_button.clicked.connect(self.clear_log)
-        
+
         button_layout.addWidget(self.start_button)
         button_layout.addWidget(self.stop_button)
         button_layout.addWidget(self.test_button)
         button_layout.addWidget(self.clear_button)
-        
+
         main_layout.addLayout(button_layout)
-        
-        # Footer - Telif Hakkı Bilgisi
+
+        # Footer
         footer_frame = QFrame()
         footer_frame.setFrameShape(QFrame.NoFrame)
         footer_frame.setStyleSheet("""
@@ -845,13 +1179,11 @@ class HyperOSUnlockerGUI(QMainWindow):
         """)
         footer_layout = QHBoxLayout(footer_frame)
         footer_layout.setContentsMargins(5, 0, 5, 0)
-        
-        # Logo/Icon
+
         footer_icon = QLabel("🔐")
         footer_icon.setStyleSheet("font-size: 16px; background: transparent; border: none;")
         footer_layout.addWidget(footer_icon)
-        
-        # Tek satırda copyright metni
+
         copyright_label = QLabel(
             '© 2026 <a href="https://forum.miuiturkiye.net/uyeler/serdaronline.99036/" '
             'style="color: #00d2ff; text-decoration: none;">SerdarOnline</a> | '
@@ -868,11 +1200,9 @@ class HyperOSUnlockerGUI(QMainWindow):
             }
         """)
         footer_layout.addWidget(copyright_label)
-        
         footer_layout.addStretch()
-        
-        # Versiyon
-        version_label = QLabel("v1.1.1")
+
+        version_label = QLabel(f"v{APP_VERSION}")
         version_label.setStyleSheet("""
             QLabel {
                 color: #3a7bd5;
@@ -883,93 +1213,109 @@ class HyperOSUnlockerGUI(QMainWindow):
             }
         """)
         footer_layout.addWidget(version_label)
-        
+
         main_layout.addWidget(footer_frame)
-        
+
         # Durum Çubuğu
-        self.statusBar().showMessage("Hazır - By SerdarOnline")
-        
+        self.statusBar().showMessage(f"Hazır (v{APP_VERSION}) - By SerdarOnline")
+
         # System Tray Icon
         self.setup_tray_icon()
-        
+
         # Başlangıç log mesajları
-        self.add_log("🚀 Program başlatıldı - HyperOS Bootloader Unlocker v1.1.1", "success")
+        self.add_log(f"🚀 Program başlatıldı - {APP_NAME} v{APP_VERSION}", "success")
         self.add_log(f"📁 Log dosyası: {self.log_file_path}", "info")
         self.add_log("ℹ️ Tüm işlem günlükleri otomatik olarak kaydediliyor", "info")
-        
+
     def setup_tray_icon(self):
-        """System tray icon'u kur"""
-        # İkon yolu
-        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xiaomi.ico")
-        
-        # Tray icon oluştur
+        """System tray icon'u kur."""
+        icon_path = get_resource_path("xiaomi.ico")
+
         self.tray_icon = QSystemTrayIcon(self)
-        self.tray_icon.setIcon(QIcon(icon_path))
-        self.tray_icon.setToolTip("HyperOS Bootloader Unlocker")
-        
-        # Tray menü oluştur
+        if os.path.exists(icon_path):
+            self.tray_icon.setIcon(QIcon(icon_path))
+        self.tray_icon.setToolTip(f"{APP_NAME} v{APP_VERSION}")
+
         tray_menu = QMenu()
-        
-        # Göster/Gizle
         show_action = QAction("Göster", self)
         show_action.triggered.connect(self.show_window)
         tray_menu.addAction(show_action)
-        
+
         hide_action = QAction("Gizle", self)
         hide_action.triggered.connect(self.hide)
         tray_menu.addAction(hide_action)
-        
+
         tray_menu.addSeparator()
-        
-        # Çıkış
+
         quit_action = QAction("Çıkış", self)
         quit_action.triggered.connect(self.quit_application)
         tray_menu.addAction(quit_action)
-        
+
         self.tray_icon.setContextMenu(tray_menu)
-        
-        # Çift tıklama ile göster
         self.tray_icon.activated.connect(self.on_tray_icon_activated)
-        
-        # Tray icon'u göster
         self.tray_icon.show()
-        
+
     def on_tray_icon_activated(self, reason):
-        """Tray icon tıklandığında"""
         if reason == QSystemTrayIcon.DoubleClick:
             self.show_window()
-    
+
     def show_window(self):
-        """Pencereyi göster"""
         self.show()
         self.activateWindow()
         self.raise_()
-    
+
+    def _collect_current_settings(self) -> dict:
+        settings = dict(self.advanced_settings)
+        settings["thread_count"] = self.thread_spin.value()
+        settings["feedtime_ms"] = self.feedtime_spin.value()
+        settings["save_credentials"] = self.save_creds_checkbox.isChecked()
+        settings["token"] = self.token_input.text().strip() if settings["save_credentials"] else ""
+        settings["user_id"] = self.userid_input.text().strip() if settings["save_credentials"] else ""
+        return settings
+
+    def _persist_settings(self):
+        self.advanced_settings = self._collect_current_settings()
+        save_settings(self.advanced_settings)
+
     def quit_application(self):
-        """Uygulamayı tamamen kapat"""
-        # Log dosyasına kapanış bilgisi yaz
-        try:
-            with open(self.log_file_path, 'a', encoding='utf-8') as f:
-                f.write("\n" + "="*60 + "\n")
-                f.write(f"Program Kapandı: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-                f.write("="*60 + "\n")
-        except:
-            pass
-        
+        """Aktif thread'leri durdur, ayarları kaydet ve uygulamayı tamamen kapat."""
+        self._persist_settings()
+        if hasattr(self, "clock_timer"):
+            self.clock_timer.stop()
+
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            self.worker.wait(3000)
+
+        if self.token_fetcher and self.token_fetcher.isRunning():
+            self.token_fetcher.stop()
+            self.token_fetcher.wait(3000)
+
+        if self.optimize_thread and self.optimize_thread.isRunning():
+            self.optimize_thread.wait(2000)
+
+        if self.status_thread and self.status_thread.isRunning():
+            self.status_thread.wait(2000)
+
+        if self.ntp_sync_thread and self.ntp_sync_thread.isRunning():
+            self.ntp_sync_thread.wait(2000)
+
+        self.logger.close("Program Kapandı")
         self.tray_icon.hide()
         QApplication.quit()
-    
+
     def closeEvent(self, event):
-        """Pencere kapatıldığında tray'e gönder"""
+        """Pencere kapatıldığında ayarları kaydedip tray'e küçült."""
+        self._persist_settings()
         event.ignore()
         self.hide()
         self.tray_icon.showMessage(
-            "HyperOS Unlocker",
-            "Program arka planda çalışmaya devam ediyor. Görevi açmak için simgeye çift tıklayın.",
+            APP_NAME,
+            "Program arka planda çalışmaya devam ediyor. Pencereyi açmak için simgeye çift tıklayın.",
             QSystemTrayIcon.Information,
-            2000
+            2000,
         )
-        
+
     def get_stylesheet(self):
         """Premium Modern Tema - Dark Accent"""
         return """
@@ -977,19 +1323,57 @@ class HyperOSUnlockerGUI(QMainWindow):
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
                                           stop:0 #1a1c2e, stop:1 #2d3250);
             }
-            
-            QLabel#title {
-                font-size: 32px;
-                font-weight: bold;
-                padding: 20px;
+            QFrame#headerBar {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #3a7bd5, stop:1 #00d2ff);
-                border-radius: 12px;
-                color: white;
-                text-transform: uppercase;
-                letter-spacing: 2px;
+                border-radius: 10px;
             }
-            
+            QLabel#headerTitle {
+                font-size: 18px;
+                font-weight: bold;
+                color: white;
+                letter-spacing: 1px;
+                background: transparent;
+                padding: 2px 4px;
+            }
+            QFrame#clockBox {
+                background-color: rgba(13, 14, 26, 180);
+                border: 1px solid rgba(255, 255, 255, 70);
+                border-radius: 8px;
+            }
+            QLabel#clockCaption {
+                font-size: 9px;
+                font-weight: bold;
+                color: #b8d8ff;
+                letter-spacing: 0.5px;
+                background: transparent;
+            }
+            QLabel#beijingClock {
+                font-family: 'Consolas', 'Courier New', monospace;
+                font-size: 15px;
+                font-weight: bold;
+                color: #00ffcc;
+                background: transparent;
+            }
+            QLabel#turkeyClock {
+                font-family: 'Consolas', 'Courier New', monospace;
+                font-size: 15px;
+                font-weight: bold;
+                color: #ffd166;
+                background: transparent;
+            }
+            QPushButton#ntpRefreshButton {
+                background-color: rgba(13, 14, 26, 175);
+                border: 1px solid rgba(255, 255, 255, 80);
+                border-radius: 8px;
+                padding: 0px;
+                font-size: 15px;
+                color: white;
+            }
+            QPushButton#ntpRefreshButton:hover {
+                background-color: rgba(13, 14, 26, 225);
+                border: 1px solid #ffffff;
+            }
             QGroupBox {
                 font-size: 15px;
                 font-weight: bold;
@@ -1000,7 +1384,6 @@ class HyperOSUnlockerGUI(QMainWindow):
                 background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                                           stop:0 #252842, stop:1 #1e1f35);
             }
-            
             QGroupBox::title {
                 color: #00d2ff;
                 subcontrol-origin: margin;
@@ -1008,9 +1391,8 @@ class HyperOSUnlockerGUI(QMainWindow):
                 padding: 0 8px;
                 font-weight: 600;
             }
-            
             QLineEdit, QSpinBox {
-                padding: 10px 15px;
+                padding: 9px 14px;
                 border: 2px solid #3d4463;
                 border-radius: 8px;
                 background-color: #1e1f35;
@@ -1018,7 +1400,6 @@ class HyperOSUnlockerGUI(QMainWindow):
                 font-size: 13px;
                 selection-background-color: #3a7bd5;
             }
-            
             QSpinBox::up-button, QSpinBox::down-button {
                 background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                                           stop:0 #3d4463, stop:1 #2d3250);
@@ -1027,17 +1408,10 @@ class HyperOSUnlockerGUI(QMainWindow):
                 width: 20px;
                 margin: 3px;
             }
-            
             QSpinBox::up-button:hover, QSpinBox::down-button:hover {
                 background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                                           stop:0 #4d5473, stop:1 #3d4260);
             }
-            
-            QSpinBox::up-button:pressed, QSpinBox::down-button:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                                          stop:0 #2d3443, stop:1 #1d2240);
-            }
-            
             QSpinBox::up-arrow {
                 image: none;
                 border-left: 4px solid transparent;
@@ -1046,7 +1420,6 @@ class HyperOSUnlockerGUI(QMainWindow):
                 width: 0;
                 height: 0;
             }
-            
             QSpinBox::down-arrow {
                 image: none;
                 border-left: 4px solid transparent;
@@ -1055,147 +1428,93 @@ class HyperOSUnlockerGUI(QMainWindow):
                 width: 0;
                 height: 0;
             }
-            
             QLineEdit:focus, QSpinBox:focus {
                 border: 2px solid #00d2ff;
                 background-color: #252842;
             }
-            
             QLabel {
                 color: #b8b8d1;
                 font-size: 13px;
                 font-weight: 500;
             }
-            
             QPushButton {
                 border: none;
                 border-radius: 8px;
-                padding: 12px 24px;
+                padding: 10px 20px;
                 font-size: 14px;
                 font-weight: bold;
                 color: white;
             }
-            
+            QPushButton:disabled {
+                background-color: #4a4c5e;
+                color: #7a7a8a;
+            }
             QPushButton#startButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #0ba360, stop:1 #3cba92);
             }
-            
             QPushButton#startButton:hover {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #0d9454, stop:1 #36a884);
             }
-            
-            QPushButton#startButton:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #087543, stop:1 #2a8665);
-            }
-            
-            QPushButton#startButton:disabled {
-                background-color: #4a4c5e;
-                color: #7a7a8a;
-            }
-            
             QPushButton#stopButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #eb3349, stop:1 #f45c43);
             }
-            
             QPushButton#stopButton:hover {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #d42d3f, stop:1 #db4a39);
             }
-            
-            QPushButton#stopButton:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #bd1f2f, stop:1 #c23b2d);
-            }
-            
-            QPushButton#stopButton:disabled {
-                background-color: #4a4c5e;
-                color: #7a7a8a;
-            }
-            
             QPushButton#clearButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #667eea, stop:1 #764ba2);
             }
-            
             QPushButton#clearButton:hover {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #5568d3, stop:1 #643d8a);
             }
-            
-            QPushButton#clearButton:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #4552bb, stop:1 #522f72);
-            }
-            
             QPushButton#autoTokenButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #fa709a, stop:1 #fee140);
+                color: #1a1c2e;
             }
-            
             QPushButton#autoTokenButton:hover {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #e8608a, stop:1 #eed530);
             }
-            
-            QPushButton#autoTokenButton:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #d6507a, stop:1 #dcc920);
-            }
-            
             QPushButton#advancedButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #667eea, stop:1 #764ba2);
-                color: white;
-                font-weight: bold;
             }
-            
             QPushButton#advancedButton:hover {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #556eda, stop:1 #663b92);
             }
-            
-            QPushButton#advancedButton:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #445eca, stop:1 #562b82);
-            }
-            
             QPushButton#optimizeButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #f093fb, stop:1 #f5576c);
-                color: white;
-                font-weight: bold;
             }
-            
             QPushButton#optimizeButton:hover {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #e083eb, stop:1 #e5475c);
             }
-            
-            QPushButton#optimizeButton:pressed {
+            QPushButton#statusCheckButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #d073db, stop:1 #d5374c);
+                                          stop:0 #3a7bd5, stop:1 #00d2ff);
             }
-            
+            QPushButton#statusCheckButton:hover {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                                          stop:0 #2a6bc5, stop:1 #00c2ef);
+            }
             QPushButton#testButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #ff9a56, stop:1 #ffce54);
                 color: #1a1c2e;
             }
-            
             QPushButton#testButton:hover {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #e88a46, stop:1 #e8be44);
             }
-            
-            QPushButton#testButton:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #d07a36, stop:1 #d0ae34);
-            }
-            
             QTextEdit {
                 border: 2px solid #3d4463;
                 border-radius: 8px;
@@ -1206,97 +1525,53 @@ class HyperOSUnlockerGUI(QMainWindow):
                 padding: 10px;
                 selection-background-color: #3a7bd5;
             }
-            
-            /* Scrollbar Stilleri */
             QScrollBar:vertical {
                 background: #1e1f35;
                 width: 12px;
                 border-radius: 6px;
                 margin: 0px;
             }
-            
             QScrollBar::handle:vertical {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #3a7bd5, stop:1 #00d2ff);
                 border-radius: 6px;
                 min-height: 30px;
             }
-            
-            QScrollBar::handle:vertical:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #4a8be5, stop:1 #10e2ff);
-            }
-            
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
                 height: 0px;
             }
-            
             QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                 background: none;
             }
-            
-            QScrollBar:horizontal {
-                background: #1e1f35;
-                height: 12px;
-                border-radius: 6px;
-                margin: 0px;
-            }
-            
-            QScrollBar::handle:horizontal {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                                          stop:0 #3a7bd5, stop:1 #00d2ff);
-                border-radius: 6px;
-                min-width: 30px;
-            }
-            
-            QScrollBar::handle:horizontal:hover {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                                          stop:0 #4a8be5, stop:1 #10e2ff);
-            }
-            
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
-                width: 0px;
-            }
-            
-            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
-                background: none;
-            }
-            
             QProgressBar {
                 border: 2px solid #3d4463;
                 border-radius: 8px;
                 text-align: center;
                 background-color: #1e1f35;
-                height: 32px;
+                height: 30px;
                 font-weight: bold;
                 font-size: 13px;
                 color: #e8e8e8;
             }
-            
             QProgressBar::chunk {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #3a7bd5, stop:1 #00d2ff);
                 border-radius: 6px;
                 margin: 2px;
             }
-            
             QStatusBar {
                 background-color: #1e1f35;
                 color: #b8b8d1;
                 border-top: 2px solid #3d4463;
                 font-size: 12px;
             }
-            
-            /* QMessageBox için stil */
             QMessageBox {
                 background-color: #252842;
             }
-            
             QMessageBox QLabel {
                 color: #e8e8e8;
                 font-size: 13px;
             }
-            
             QMessageBox QPushButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                           stop:0 #3a7bd5, stop:1 #00d2ff);
@@ -1308,326 +1583,304 @@ class HyperOSUnlockerGUI(QMainWindow):
                 font-weight: bold;
                 min-width: 80px;
             }
-            
-            QMessageBox QPushButton:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #2a6bc5, stop:1 #00c2ef);
-            }
-            
-            QMessageBox QPushButton:pressed {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                          stop:0 #1a5bb5, stop:1 #00b2df);
-            }
         """
-    
+
     def open_advanced_settings(self):
-        """Gelişmiş ayarlar popup'ını aç"""
+        """Gelişmiş ayarlar popup'ını aç."""
         dialog = AdvancedSettingsDialog(self, self.advanced_settings)
         if dialog.exec_() == QDialog.Accepted:
-            # Ayarları güncelle
-            self.advanced_settings = dialog.get_settings()
-            self.add_log("✅ Gelişmiş ayarlar güncellendi", "success")
-    
+            self.advanced_settings.update(dialog.get_settings())
+            self._persist_settings()
+            self.add_log("✅ Gelişmiş ayarlar güncellendi ve kaydedildi", "success")
+
     def auto_optimize_settings(self):
-        """Bağlantı hızına göre otomatik optimizasyon"""
+        """Arka plan thread'i ile çoklu ping testi ve optimizasyon."""
+        if self.optimize_thread and self.optimize_thread.isRunning():
+            return
+
         self.optimize_button.setEnabled(False)
-        self.optimize_button.setText("⏳ Test ediliyor...")
-        self.add_log("📡 Bağlantı hızı ölçülüyor...", "info")
-        
-        QApplication.processEvents()  # UI güncellenmesini sağla
-        
-        try:
-            import urllib3
-            http = urllib3.PoolManager(timeout=urllib3.Timeout(connect=3.0, read=3.0))
-            
-            # Singapur endpoint'e ping at
-            endpoints = [
-                "https://sgp-api.buy.mi.com"
-            ]
-            
-            ping_times = []
-            for endpoint in endpoints:
-                try:
-                    start = time.time()
-                    http.request('HEAD', endpoint, timeout=3.0)
-                    ping_ms = (time.time() - start) * 1000
-                    ping_times.append(ping_ms)
-                    self.add_log(f"📍 {endpoint.split('/')[2]}: {ping_ms:.0f}ms", "info")
-                except:
-                    pass
-            
-            if not ping_times:
-                self.add_log("❌ Ping testi başarısız, varsayılan değerler kullanılıyor", "error")
-                return
-            
-            avg_ping = sum(ping_times) / len(ping_times)
-            self.add_log(f"📊 Ortalama Ping: {avg_ping:.0f}ms", "info")
-            
-            # Ping'e göre optimal değerleri hesapla
-            if avg_ping < 50:
-                # Çok hızlı bağlantı
-                optimal_feedtime = 300
-                optimal_stagger = 3
-                connection_type = "🚀 Mükemmel"
-            elif avg_ping < 100:
-                # İyi bağlantı
-                optimal_feedtime = 400
-                optimal_stagger = 5
-                connection_type = "✅ Çok İyi"
-            elif avg_ping < 150:
-                # Orta bağlantı
-                optimal_feedtime = 500
-                optimal_stagger = 7
-                connection_type = "🟡 İyi"
-            elif avg_ping < 250:
-                # Yavaş bağlantı
-                optimal_feedtime = 600
-                optimal_stagger = 10
-                connection_type = "🟠 Orta"
-            else:
-                # Çok yavaş bağlantı
-                optimal_feedtime = 750
-                optimal_stagger = 15
-                connection_type = "🔴 Yavaş"
-            
-            # Değerleri güncelle
-            self.feedtime_spin.setValue(optimal_feedtime)
-            self.advanced_settings['staggered_delay_ms'] = optimal_stagger
-            
-            self.add_log(f"✨ Optimizasyon Tamamlandı!", "success")
-            self.add_log(f"   Bağlantı: {connection_type} ({avg_ping:.0f}ms)", "success")
-            self.add_log(f"   Feed Time: {optimal_feedtime}ms", "success")
-            self.add_log(f"   Thread Aralığı: {optimal_stagger}ms", "success")
-            
-            QMessageBox.information(
-                self, 
-                "✨ Optimizasyon Tamamlandı",
-                f"Bağlantı Kalitesi: {connection_type}\n"
-                f"Ortalama Ping: {avg_ping:.0f}ms\n\n"
-                f"⚙️ Optimal Ayarlar:\n"
-                f"Feed Time: {optimal_feedtime}ms\n"
-                f"Thread Aralığı: {optimal_stagger}ms\n\n"
-                f"Bu ayarlar otomatik olarak uygulandı."
-            )
-            
-        except Exception as e:
-            self.add_log(f"❌ Optimizasyon hatası: {e}", "error")
-        
-        finally:
-            self.optimize_button.setEnabled(True)
-            self.optimize_button.setText("⚡ Otomatik Optimizasyon (Ping Testi)")
-    
+        self.optimize_button.setText("⏳ Ölçülüyor...")
+
+        self.optimize_thread = OptimizeThread(self)
+        self.optimize_thread.log_signal.connect(self.add_log)
+        self.optimize_thread.result_signal.connect(self._on_optimize_result)
+        self.optimize_thread.error_signal.connect(self._on_optimize_error)
+        self.optimize_thread.finished.connect(self._on_optimize_finished)
+        self.optimize_thread.start()
+
+    def _on_optimize_result(self, payload: dict):
+        stats = payload["stats"]
+        feedtime_ms = payload["feedtime_ms"]
+        stagger_ms = payload["stagger_ms"]
+        quality = payload["quality"]
+
+        self.feedtime_spin.setValue(feedtime_ms)
+        self.advanced_settings["staggered_delay_ms"] = stagger_ms
+        self._persist_settings()
+
+        QMessageBox.information(
+            self,
+            "✨ Optimizasyon Tamamlandı",
+            f"Bağlantı Kalitesi: {quality}\n"
+            f"Medyan Ping: {stats['median_ms']:.0f}ms "
+            f"(Min: {stats['min_ms']:.0f}ms / Maks: {stats['max_ms']:.0f}ms)\n\n"
+            f"⚙️ Optimal Ayarlar:\n"
+            f"Feed Time: {feedtime_ms}ms\n"
+            f"Thread Aralığı: {stagger_ms}ms\n\n"
+            "Bu ayarlar otomatik olarak uygulandı ve kaydedildi.",
+        )
+
+    def _on_optimize_error(self, error_msg: str):
+        QMessageBox.warning(self, "Optimizasyon Hatası", error_msg)
+
+    def _on_optimize_finished(self):
+        self.optimize_button.setEnabled(True)
+        self.optimize_button.setText("⚡ Otomatik Optimizasyon (Ping Testi)")
+
+    def check_account_status(self):
+        """Token ve hesap uygunluğunu arka planda kontrol et."""
+        token = self.token_input.text().strip()
+        user_id = self.userid_input.text().strip()
+        if not token or not user_id:
+            QMessageBox.warning(self, "Uyarı", "Lütfen Token ve User ID alanlarını doldurun!")
+            return
+
+        if self.status_thread and self.status_thread.isRunning():
+            return
+
+        self.status_check_button.setEnabled(False)
+        self.status_check_button.setText("⏳ Kontrol ediliyor...")
+
+        v_code = str(self.advanced_settings.get("version_code", DEFAULT_VERSION_CODE))
+        v_name = str(self.advanced_settings.get("version_name", DEFAULT_VERSION_NAME))
+        timeout = float(self.advanced_settings.get("request_timeout", 5.0))
+
+        self.status_thread = StatusCheckThread(token, user_id, v_code, v_name, max(3.0, timeout), self)
+        self.status_thread.log_signal.connect(self.add_log)
+        self.status_thread.result_signal.connect(self._on_status_result)
+        self.status_thread.finished.connect(self._on_status_finished)
+        self.status_thread.start()
+
+    def _on_status_result(self, result: dict):
+        status = result.get("status")
+        msg = result.get("message", "")
+        if status in ("approved", "eligible"):
+            QMessageBox.information(self, "✅ Durum Kontrolü", msg)
+        elif status in ("cooldown_or_quota", "ineligible", "unknown"):
+            QMessageBox.warning(self, "⚠️ Durum Kontrolü", msg)
+        else:
+            QMessageBox.critical(self, "❌ Durum Kontrolü", msg)
+
+    def _on_status_finished(self):
+        self.status_check_button.setEnabled(True)
+        self.status_check_button.setText("🔍 Durum Kontrol Et")
+
+    def update_clocks(self):
+        """Üst bardaki canlı Pekin ve Türkiye saatlerini güncelle."""
+        if self.ntp_beijing_base is not None and self.ntp_monotonic_base is not None:
+            bj_now = current_beijing_time(self.ntp_beijing_base, self.ntp_monotonic_base)
+            tr_now = current_turkey_time(self.ntp_beijing_base, self.ntp_monotonic_base)
+        else:
+            bj_now = datetime.now(BEIJING_TZ)
+            tr_now = datetime.now(TURKEY_TZ)
+
+        self.beijing_clock_label.setText(bj_now.strftime("%H:%M:%S"))
+        self.turkey_clock_label.setText(tr_now.strftime("%H:%M:%S"))
+
+    def sync_ntp_clock(self, silent: bool = False):
+        """NTP sunucularının gecikmelerini ölç ve en hızlı sunucuya göre saatleri eşitle."""
+        if self.ntp_sync_thread and self.ntp_sync_thread.isRunning():
+            return
+
+        self._ntp_silent = silent
+        self.ntp_refresh_button.setEnabled(False)
+        self.add_log("⏰ NTP sunucuları ölçülüyor...", "info")
+
+        self.ntp_sync_thread = NtpSyncThread(self)
+        self.ntp_sync_thread.log_signal.connect(self.add_log)
+        self.ntp_sync_thread.synced_signal.connect(self._on_ntp_synced)
+        self.ntp_sync_thread.error_signal.connect(self._on_ntp_sync_error)
+        self.ntp_sync_thread.finished.connect(self._on_ntp_sync_finished)
+        self.ntp_sync_thread.start()
+
+    def _on_ntp_synced(self, start_beijing, start_monotonic, server, rtt_ms):
+        self.ntp_beijing_base = start_beijing
+        self.ntp_monotonic_base = start_monotonic
+        self.ntp_source_info = f"{server} ({rtt_ms:.2f}ms)"
+        tooltip = f"NTP Senkron: {self.ntp_source_info}"
+        self.beijing_clock_box.setToolTip(f"Pekin Saati (UTC+8) | {tooltip}")
+        self.turkey_clock_box.setToolTip(f"Türkiye Saati (UTC+3) | {tooltip}")
+        self.update_clocks()
+
+    def _on_ntp_sync_error(self, error_msg: str):
+        if not getattr(self, "_ntp_silent", True):
+            QMessageBox.warning(self, "NTP Hatası", error_msg)
+
+    def _on_ntp_sync_finished(self):
+        self.ntp_refresh_button.setEnabled(True)
+
     def add_log(self, message, log_type="info"):
-        """Renkli log ekleme ve dosyaya kaydetme"""
-        timestamp = datetime.now().strftime("%H:%M:%S")
-        full_timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        
+        """Renkli log ekleme ve thread-safe dosyaya kaydetme."""
+        timestamp = time.strftime("%H:%M:%S")
         color_map = {
-            "info": "#17a2b8",      # cyan
-            "success": "#28a745",   # green
-            "warning": "#ffc107",   # yellow
-            "error": "#dc3545"      # red
+            "info": "#17a2b8",
+            "success": "#28a745",
+            "warning": "#ffc107",
+            "error": "#dc3545",
         }
-        
-        # Ekrana renkli göster
         color = color_map.get(log_type, "#f8f9fa")
-        html = f'<span style="color: {color};">[{timestamp}] {message}</span>'
-        self.log_text.append(html)
-        
-        # Auto-scroll
+        escaped_msg = html.escape(str(message))
+        self.log_text.append(f'<span style="color: {color};">[{timestamp}] {escaped_msg}</span>')
+
         scrollbar = self.log_text.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
-        
-        # Dosyaya düz metin olarak kaydet
-        try:
-            with open(self.log_file_path, 'a', encoding='utf-8') as f:
-                # HTML etiketlerini temizle
-                clean_message = re.sub('<[^<]+?>', '', message)
-                f.write(f"[{full_timestamp}] [{log_type.upper()}] {clean_message}\n")
-        except Exception as e:
-            # Log dosyasına yazma hatası olursa sadece ekrana yazmaya devam et
-            pass
-        
-    def start_process(self):
-        """İşlemi başlat"""
+
+        self.logger.write(str(message), log_type)
+
+    def _start_worker(self, test_mode: bool):
         token = self.token_input.text().strip()
         user_id = self.userid_input.text().strip()
-        
+
         if not token or not user_id:
             QMessageBox.warning(self, "Uyarı", "Lütfen Token ve User ID alanlarını doldurun!")
             return
-        
+
+        self._persist_settings()
         thread_count = self.thread_spin.value()
         feedtime_ms = self.feedtime_spin.value()
-        
-        # Gelişmiş ayarları kullan (popup'tan kaydedilmiş)
-        advanced_settings = self.advanced_settings
-        
+
         self.start_button.setEnabled(False)
-        self.stop_button.setEnabled(True)
         self.test_button.setEnabled(False)
-        self.statusBar().showMessage("İşlem başlatıldı...")
-        
-        self.add_log("İşlem başlatılıyor...", "info")
-        
-        # Worker thread oluştur
-        self.worker = WorkerThread(token, user_id, thread_count, feedtime_ms, test_mode=False, advanced_settings=advanced_settings)
+        self.stop_button.setEnabled(True)
+        self.progress_bar.setValue(0)
+        self.statusBar().showMessage("Test işlemi başlatıldı..." if test_mode else "İşlem başlatıldı...")
+
+        if not test_mode:
+            self.add_log("🚀 Zamanlanmış başvuru işlemi başlatılıyor...", "info")
+
+        self.worker = WorkerThread(
+            token=token,
+            user_id=user_id,
+            thread_count=thread_count,
+            feedtime_ms=feedtime_ms,
+            test_mode=test_mode,
+            advanced_settings=self.advanced_settings,
+        )
         self.worker.log_signal.connect(self.add_log)
         self.worker.progress_signal.connect(self.progress_bar.setValue)
+        self.worker.ntp_synced_signal.connect(self._on_ntp_synced)
         self.worker.finished_signal.connect(self.on_process_finished)
         self.worker.start()
-        
+
+    def start_process(self):
+        self._start_worker(test_mode=False)
+
+    def test_process(self):
+        self._start_worker(test_mode=True)
+
     def stop_process(self):
-        """İşlemi durdur"""
         if self.worker and self.worker.isRunning():
-            self.add_log("İşlem durduruluyor...", "warning")
-            self.worker.stop()
-            self.worker.wait()
-            self.start_button.setEnabled(True)
+            self.add_log("⛔ İşlem durduruluyor...", "warning")
             self.stop_button.setEnabled(False)
+            self.worker.stop()
+            self.worker.wait(5000)
+            self.start_button.setEnabled(True)
             self.test_button.setEnabled(True)
             self.statusBar().showMessage("İşlem durduruldu")
-    
-    def test_process(self):
-        """Test modu - Zaman beklemeden direkt istek gönder"""
-        token = self.token_input.text().strip()
-        user_id = self.userid_input.text().strip()
-        
-        if not token or not user_id:
-            QMessageBox.warning(self, "Uyarı", "Lütfen Token ve User ID alanlarını doldurun!")
-            return
-        
-        thread_count = self.thread_spin.value()
-        feedtime_ms = self.feedtime_spin.value()
-        
-        # Gelişmiş ayarları kullan (popup'tan kaydedilmiş)
-        advanced_settings = self.advanced_settings
-        
-        self.start_button.setEnabled(False)
-        self.test_button.setEnabled(False)
-        self.stop_button.setEnabled(True)
-        self.statusBar().showMessage("Test işlemi başlatıldı...")
-        
-        self.add_log("🧪 TEST MODU - Zaman beklemeden direkt istek gönderiliyor...", "warning")
-        
-        # Worker thread oluştur (test mode)
-        self.worker = WorkerThread(token, user_id, thread_count, feedtime_ms, test_mode=True, advanced_settings=advanced_settings)
-        self.worker.log_signal.connect(self.add_log)
-        self.worker.progress_signal.connect(self.progress_bar.setValue)
-        self.worker.finished_signal.connect(self.on_process_finished)
-        self.worker.start()
-            
+
     def on_process_finished(self, success, message):
-        """İşlem tamamlandığında"""
+        """İşlem tamamlandığında butonları sıfırla ve sonucu göster."""
         self.start_button.setEnabled(True)
         self.stop_button.setEnabled(False)
         self.test_button.setEnabled(True)
-        
+
         if success:
-            QMessageBox.information(self, "Başarılı", message)
             self.statusBar().showMessage("İşlem başarıyla tamamlandı!")
+            QMessageBox.information(self, "🎉 Başarılı", message)
         else:
-            self.statusBar().showMessage("İşlem tamamlandı")
-            
+            self.statusBar().showMessage(message)
+            QMessageBox.information(self, "ℹ️ İşlem Sonucu", message)
+
     def clear_log(self):
-        """Log'u temizle"""
         self.log_text.clear()
         self.progress_bar.setValue(0)
-        # Dosyaya ayırıcı yaz
-        try:
-            with open(self.log_file_path, 'a', encoding='utf-8') as f:
-                f.write("\n" + "-"*60 + "\n")
-                f.write("LOG TEMİZLENDİ - Yeni Oturum Başladı\n")
-                f.write("-"*60 + "\n\n")
-        except:
-            pass
+        self.logger.write_separator("LOG TEMİZLENDİ - Yeni Oturum Başladı")
         self.add_log("Log ekranı temizlendi", "info")
-    
+
     def fetch_token_automatically(self):
-        """Selenium ile otomatik token çekme"""
+        if self.token_fetcher and self.token_fetcher.isRunning():
+            return
+
         self.auto_token_button.setEnabled(False)
         self.add_log("🔍 Otomatik token alma işlemi başlatılıyor...", "info")
-        
-        # Token fetcher thread oluştur
-        self.token_fetcher = TokenFetcherThread()
+
+        self.token_fetcher = TokenFetcherThread(self)
         self.token_fetcher.log_signal.connect(self.add_log)
         self.token_fetcher.success_signal.connect(self.on_token_fetched)
         self.token_fetcher.error_signal.connect(self.on_token_fetch_error)
         self.token_fetcher.finished.connect(lambda: self.auto_token_button.setEnabled(True))
         self.token_fetcher.start()
-    
+
     def on_token_fetched(self, token, user_id):
-        """Token başarıyla alındığında"""
         self.token_input.setText(token)
         self.userid_input.setText(user_id)
+        self._persist_settings()
         self.add_log("✅ Token ve User ID otomatik olarak alındı!", "success")
         QMessageBox.information(self, "Başarılı", "Token ve User ID başarıyla alındı!")
-    
+
     def on_token_fetch_error(self, error_msg):
-        """Token alma hatası"""
         QMessageBox.warning(self, "Hata", error_msg)
 
 
 def main():
-    # 🔒 Lisans Doğrulama - By SerdarOnline
-    _check_author_integrity()
-    
-    # Qt plugin path'i ayarla (venv için gerekli)
-    if getattr(sys, 'frozen', False):
-        # PyInstaller ile paketlenmişse
-        qt_plugin_path = os.path.join(sys._MEIPASS, 'PyQt5', 'Qt5', 'plugins')
-        os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = qt_plugin_path
+    check_author_integrity(gui_mode=True)
+
+    # Qt plugin path'i ayarla
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        qt_plugin_path = os.path.join(sys._MEIPASS, "PyQt5", "Qt5", "plugins")
+        if os.path.exists(qt_plugin_path):
+            os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = qt_plugin_path
     else:
-        # Geliştirme ortamında - birden fazla path'i dene
         python_dir = os.path.dirname(sys.executable)
         possible_paths = [
-            os.path.join(python_dir, 'Lib', 'site-packages', 'PyQt5', 'Qt5', 'plugins'),
-            os.path.join(os.path.dirname(__file__), '.venv', 'Lib', 'site-packages', 'PyQt5', 'Qt5', 'plugins'),
+            os.path.join(python_dir, "Lib", "site-packages", "PyQt5", "Qt5", "plugins"),
+            os.path.join(os.path.dirname(__file__), ".venv", "Lib", "site-packages", "PyQt5", "Qt5", "plugins"),
         ]
-        
-        # site-packages locations
         try:
             import site
+
             for sp in site.getsitepackages():
-                possible_paths.append(os.path.join(sp, 'PyQt5', 'Qt5', 'plugins'))
-        except:
+                possible_paths.append(os.path.join(sp, "PyQt5", "Qt5", "plugins"))
+        except Exception:
             pass
-        
-        # İlk var olan path'i kullan
+
         for qt_plugin_path in possible_paths:
             if os.path.exists(qt_plugin_path):
-                os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = qt_plugin_path
+                os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = qt_plugin_path
                 break
-    
-    # Windows taskbar için AppUserModelID ayarla
-    if sys.platform == 'win32':
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('hyperosunlocker.app.1.0')
-    
-    # Yüksek DPI desteği - QApplication oluşturulmadan önce ayarlanmalı
+
+    if sys.platform == "win32":
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("hyperosunlocker.app.2.0")
+
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
-    
+
     app = QApplication(sys.argv)
-    
-    # İkon yolunu ayarla
-    icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xiaomi.ico")
-    app.setWindowIcon(QIcon(icon_path))
-    
-    # Uygulama font ayarları
-    font = QFont("Segoe UI", 10)
-    app.setFont(font)
-    
-    # 🎨 SPLASH SCREEN - MiuiTürkiye Forum
-    logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forum_logo.png")
+
+    icon_path = get_resource_path("xiaomi.ico")
+    if os.path.exists(icon_path):
+        app.setWindowIcon(QIcon(icon_path))
+
+    app.setFont(QFont("Segoe UI", 10))
+
+    # Splash screen
+    logo_path = get_resource_path("forum_logo.png")
     if os.path.exists(logo_path):
         pixmap = QPixmap(logo_path)
-        # Logo'yu ölçeklendir (maksimum 400x400)
         if pixmap.width() > 400 or pixmap.height() > 400:
             pixmap = pixmap.scaled(400, 400, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        
+
         splash = QSplashScreen(pixmap, Qt.WindowStaysOnTopHint)
-        
-        # Splash screen'e metin ekle
         splash.setStyleSheet("""
             QSplashScreen {
                 background-color: #1a1c2e;
@@ -1635,32 +1888,26 @@ def main():
                 border-radius: 15px;
             }
         """)
-        
-        # Mesajları göster
         splash.show()
         splash.showMessage(
             "\n\n\n\n\n\n\n\n\n\n"
-            "HyperOS Bootloader Unlocker\n"
+            f"{APP_NAME} v{APP_VERSION}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             "Yazar: SerdarOnline\n"
             "Forum: MiuiTürkiye\n\n"
             "Yükleniyor...",
             Qt.AlignCenter | Qt.AlignBottom,
-            Qt.white
+            Qt.white,
         )
         app.processEvents()
-        
-        # Splash screen'i 3 saniye göster
-        QTimer.singleShot(3000, splash.close)
-        
-        # Ana pencereyi splash kapandıktan sonra göster
+
         window = HyperOSUnlockerGUI()
-        QTimer.singleShot(3000, window.show)
+        QTimer.singleShot(2500, splash.close)
+        QTimer.singleShot(2500, window.show)
     else:
-        # Logo yoksa direkt aç
         window = HyperOSUnlockerGUI()
         window.show()
-    
+
     sys.exit(app.exec_())
 
 

@@ -1,14 +1,15 @@
-# HyperOS Bootloader Unlocker Requirements
+# HyperOS Bootloader Unlocker v2.0.0 Requirements
 # Copyright © 2026 SerdarOnline
 
 # GUI Framework
-PyQt5==5.15.10
+PyQt5>=5.15.11,<6.0
 
-# Web Automation
-selenium==4.16.0
-webdriver-manager==4.0.1
+# Web Automation (Selenium 4.6+ dahili Selenium Manager ile ChromeDriver'ı otomatik yönetir)
+selenium>=4.25.0,<5.0
 
 # Network & Time
-urllib3==2.1.0
-ntplib==0.4.0
-pytz==2024.1
+urllib3>=2.3.0,<3.0
+ntplib>=0.4.0,<1.0
+
+# EXE Paketleme (Sadece build_exe.py çalıştırılırken gereklidir)
+# pyinstaller>=6.10.0
