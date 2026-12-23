@@ -1,86 +1,98 @@
-# 🔓 HyperOS Bootloader Unlocker v2.2.0 (All-in-One GUI & CLI Edition)
-
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-2.2.0-blue.svg)
-![License](https://img.shields.io/badge/license-Proprietary-red.svg)
-![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)
-![Python](https://img.shields.io/badge/python-3.8+-green.svg)
+<h1>🔓 HyperOS Bootloader Unlocker</h1>
 
-**Xiaomi HyperOS cihazlar için milisaniyelik hassasiyete sahip profesyonel bootloader kilit açma aracı**
+<p><strong>Xiaomi HyperOS cihazlar için milisaniyelik hassasiyetli izin başvurusu, 2. aşama Fastboot kilit açma ve ADB/USB sürücü yönetim aracı</strong></p>
 
-[MiuiTürkiye Forum](https://forum.miuiturkiye.net/) | [SerdarOnline](https://forum.miuiturkiye.net/uyeler/serdaronline.99036/)
+[![Version](https://img.shields.io/badge/Version-v2.2.0-2563EB?style=for-the-badge&logo=semver&logoColor=white)](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.0)
+![Platform](https://img.shields.io/badge/Platform-Windows_10%2F11-0078D6?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDMuNDQ5TDkuNzUgMi4xdjkuNDUxSDBtMTAuOTQ5LTkuNjAyTDI0IDB2MTEuNEgxMC45NDlNMCAxMi42aDkuNzV2OS40NTFMMCAyMC42OTlNMTAuOTQ5IDEyLjZIMjRWMjRsLTEyLjktMS44MDEiLz48L3N2Zz4%3D)
+![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![License](https://img.shields.io/badge/License-Proprietary-DC2626?style=for-the-badge&logo=adguard&logoColor=white)
+
+<br>
+
+![PyQt5](https://img.shields.io/badge/PyQt5-GUI-41CD52?style=for-the-badge&logo=qt&logoColor=white)
+![Selenium 4](https://img.shields.io/badge/Selenium_4-CDP-43B02A?style=for-the-badge&logo=selenium&logoColor=white)
+![ADB & Fastboot](https://img.shields.io/badge/ADB_%26_Fastboot-Platform_Tools-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![Crypto](https://img.shields.io/badge/AES--CBC_%2B_HMAC--SHA1-unlockApi-D97706?style=for-the-badge&logo=letsencrypt&logoColor=white)
+![Multi-NTP](https://img.shields.io/badge/Multi--NTP-Monotonic-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)
+![i18n](https://img.shields.io/badge/i18n-TR_%7C_EN-7C3AED?style=for-the-badge&logo=googletranslate&logoColor=white)
+![PyInstaller](https://img.shields.io/badge/PyInstaller-OneFile_EXE-1E293B?style=for-the-badge&logo=pypi&logoColor=white)
+
+<br>
+
+[📥 İndir (v2.2.0)](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.0) · [🧠 Kullanılan Teknikler](#-kullanılan-teknikler-ve-mühendislik-mimarisi) · [🛠️ Kurulum](#-kurulum) · [📖 Kullanım](#-kullanım-kılavuzu) · [❓ Sorun Giderme](#-sorun-giderme) · [🌐 MiuiTürkiye Forum](https://forum.miuiturkiye.net/)
 
 </div>
 
 ---
 
-## 🔱 Kaynak ve Teşekkür
+## 📋 Genel Bakış
 
-Bu proje, **[pwnj/auto-hyperos-unlocker](https://github.com/pwnj/auto-hyperos-unlocker)** ve **[MiForge/MiUnlockTool](https://github.com/MiForge/MiUnlockTool)** (`offici5l`, Apache 2.0) projelerinden esinlenilerek geliştirilmiştir. Orijinal API keşifleri ve Fastboot `encryptData` protokolü için **pwnj** ve **offici5l**'e teşekkürlerimi sunarım.
+**HyperOS Bootloader Unlocker**, Xiaomi HyperOS cihazlarda bootloader kilit açma sürecinin tamamını tek bir masaüstü arayüzünde birleştiren, yüksek zamanlama hassasiyetli ve modüler bir araçtır:
 
-**Forked & Enhanced by SerdarOnline (All-in-One Edition):** Hem **1. Aşama (Xiaomi Community İzin / Kota Başvurusu)** hem de **2. Aşama (Fastboot Bootloader Kilit Açma)** süreçlerini tek bir profesyonel **PyQt5 GUI** altında birleştirir.
+| Aşama / Sekme | Modül | Sorumluluk |
+| :--- | :--- | :--- |
+| **1. Kota Başvurusu** | `core.py` | Pekin `00:00:00` kotası için paralel çoklu NTP senkronizasyonu, monotonic bekleme, connection pre-warming, çoklu hesap profilleri ve sunucu saati sapma analizi |
+| **2. Fastboot Kilit Aç** | `fastboot_unlock.py` | CDP ile `unlockApi` oturum yakalama, `AES-CBC + HMAC-SHA1` imzalı `encryptData`, `getvar` teşhisi, kod `20036` bekleme sayacı ve `fastboot stage` + `oem unlock` |
+| **3. ADB & Sürücüler** | `fastboot_unlock.py` | Portable `tools/` yönetimi, HTTP Range ile Xiaomi resmi USB sürücü indirme/kurma (`pnputil` / `MiUsbDriver.exe`), Windows `Get-PnpDevice` teşhisi ve ADB kontrolü |
 
-**MiuiTürkiye Community Edition** - Türk Xiaomi topluluğu için optimize edilmiş.
+> 💻 Ayrıca 1. aşama izin başvurusu için hafif ve etkileşimli **CLI sürümü** (`hyperosunlocker.py`) de dahildir.
+
+---
+
+## 🧠 Kullanılan Teknikler ve Mühendislik Mimarisi
+
+Proje yalnızca bir API istemcisi değil; ağ zamanlaması, kriptografi, tarayıcı otomasyonu, Windows sürücü yönetimi ve asenkron GUI mühendisliğini bir arada kullanan uçtan uca bir mimariye sahiptir.
+
+### 1. Zaman Senkronizasyonu ve Milisaniyelik Hassasiyet
+- **Paralel Çoklu NTP Benchmark:** `concurrent.futures.ThreadPoolExecutor` ve `ntplib` kullanılarak 5 farklı NTP sunucusu (`time.cloudflare.com`, `time.google.com`, `pool.ntp.org`, `ntp.aliyun.com`, `time.windows.com`) eşzamanlı sorgulanır; her sunucunun RTT değeri ölçülüp loglanır ve en düşük gecikmeli sunucu otomatik seçilir.
+- **Monotonic Saat & Sabit Saat Dilimleri:** Bekleme döngüsünde Windows saat eşitleme sıçramalarından etkilenmeyen `time.monotonic()` kullanılır. Pekin (`UTC+8`) ve Türkiye (`UTC+3`) saatleri harici `pytz` bağımlılığı olmadan Python standart `datetime.timezone` ile yönetilir.
+- **Feedtime & Kademeli (Staggered) Paralel Ateşleme:** İstekler `threading.Thread` ile yapılandırılabilir `feedtime_ms` kadar önce ve `staggered_delay_ms` aralıklarla ateşlenir; `threading.Event` senkronizasyonu sayesinde ilk onay alındığında kalan tüm istekler anında durdurulur.
+- **Sunucu Saati Sapma Analizi:** Başvuru sonrası dönen HTTP `Date` başlıkları `email.utils.parsedate_to_datetime` ile ayrıştırılır, `sent_time + RTT/2` varış tahmini ve medyan RTT ile analiz edilerek bir sonraki gün için optimal `Feedtime (ms)` önerisi hesaplanır.
+
+### 2. Ağ, HTTP ve API Optimizasyonu
+- **Kalıcı Bağlantı Havuzu:** `urllib3.PoolManager` ile `Connection: keep-alive` ve düşük gecikme için `retries=False` yapılandırması kullanılır.
+- **DNS Ön Bellekleme & Connection Pre-warming:** Hedef öncesinde `socket.getaddrinfo()` ile DNS çözümlemesi yapılır; hedeften yaklaşık 2 saniye önce `/generate_204` (`HEAD`) isteğiyle TCP/TLS el sıkışması ısıtılır.
+- **Isınma Sonrası Çoklu Ping Ölçümü:** İlk TCP/TLS kurulum maliyetini dışarıda bırakmak için ısınma isteği sonrasında `time.perf_counter()` ile 5 örnek alınır ve `statistics.median()` üzerinden gerçekçi gecikme hesaplanır.
+- **İstek Kimliği & Başlık Rotasyonu:** Güncel Xiaomi Community / OkHttp `User-Agent` rotasyonu, `SHA-1` tabanlı rastgele `deviceId` üretimi ve yapılandırılabilir Cookie `versionCode` / `versionName` desteği bulunur.
+- **Çift Aşamalı Durum & Sessiz Onay Doğrulaması:** `bl-switch/state` ile işlem öncesi token/uygunluk (`is_pass`, `button_state`) kontrol edilir ve işlem sonrası yoğunluk anındaki sessiz onaylar yakalanır; `apply_result` (`1`/`3`/`4`), `100001`/`100003`/`100004` ve `429`/`5xx` yanıtları kontrollü yeniden deneme ile ayrıştırılır.
+
+### 3. Kriptografi ve 2. Aşama Xiaomi `unlockApi` Protokolü
+- **AES-128-CBC & PKCS7 Dolgulama:** `pyaes` üzerinden tüm istek parametreleri PKCS7 ile dolgulanıp `AES-CBC` ile şifrelenir; sunucudan dönen Base64 şifreli yanıtlar çözülerek PKCS7 dolgu bütünlüğü doğrulanır.
+- **Çift Katmanlı İstek İmzalama:** Her `unlockApi` isteğinde önce `HMAC-SHA1` + `AES-CBC` ile `sign`, ardından tüm parametreler ve `ssecurity` üzerinden `SHA-1` tabanlı `signature` üretilir.
+- **Oturum Değişimi, Bölge Algılama & Taze Nonce:** `passToken` + `userId` ile `serviceLogin?sid=unlockApi` bileti ve `clientSign` doğrulaması üzerinden `serviceToken` alınır; hesap bölgesi (`Singapore`, `Europe`, `Russia`, `India`, `China`) otomatik tespit edilir ve her kritik çağrıda `10005` hatasını önlemek için taze `/api/v2/nonce` istenir.
+- **Güvenli Çift Aşamalı Kilit Açma:** `/api/v2/unlock/device/clear` ile veri silme uyarısı kullanıcıya onaylatıldıktan sonra `/api/v3/ahaUnlock` üzerinden hex `encryptData` alınır; `tempfile.mkstemp()` ile geçici dosyaya yazılıp `fastboot stage` + `fastboot oem unlock` çalıştırılır ve dosya `finally` bloğunda otomatik silinir.
+
+### 4. Tarayıcı Otomasyonu ve Oturum Yakalama
+- **Selenium 4 Dahili Selenium Manager:** Harici `webdriver-manager` gerektirmeden sistemdeki Chrome sürümüyle uyumlu ChromeDriver otomatik yönetilir.
+- **Chrome DevTools Protocol (CDP):** `Network.getAllCookies` komutuyla standart `driver.get_cookies()` kapsamı dışında kalabilen `HttpOnly` ve alt alan adı çerezleri (`passToken`, `userId`, `deviceId`) eksiksiz yakalanır.
+- **Anında Kapatma Algılama:** Tarayıcı penceresi kullanıcı tarafından kapatıldığında işlem takılmadan sonlandırılır ve arka plandaki driver süreçleri temizlenir.
+
+### 5. Sistem, USB, ADB, Fastboot ve Sürücü Mühendisliği
+- **HTTP Range (`206 Partial Content`) Akışlı Uzaktan ZIP Okuma:** `_RemoteSeekableFile` + `zipfile.ZipFile` mimarisiyle Xiaomi'nin büyük resmi arşivinin tamamı indirilmeden yalnızca imzalı Windows sürücü dosyaları (`driver/win10/android_winusb.inf`, `.cat`, `MiUsbDriver.exe` — ~3–5 MB) seçici olarak çekilir; hedef yol kontrolü ile Path Traversal koruması uygulanır.
+- **Windows `pnputil.exe` & UAC Yetki Yükseltme:** `ctypes.windll.shell32.IsUserAnAdmin()` ile yetki durumu tespit edilir; yönetici değilse `ShellExecuteW("runas")` üzerinden UAC onayıyla sürücü kurulumu veya resmi `MiUsbDriver.exe` başlatılır.
+- **Windows PnP Sürücü Teşhisi:** PowerShell `Get-PnpDevice` sorgusu ile `VID_2717` (Xiaomi), `VID_18D1` (Google), `VID_05C6` (Qualcomm) ve `Android`/`ADB`/`Fastboot`/`Kedacom` aygıtlarının durumu taranıp sarı ünlemli sürücü sorunları raporlanır.
+- **Çok Satırlı Fastboot Token Birleştirme & `getvar` Teşhisi:** `subprocess.Popen` (`CREATE_NO_WINDOW`) akışı üzerinden `< waiting for any device >` erken algılaması yapılır; MediaTek dahil çok satırlı `token` çıktıları birleştirilir ve `product`, `unlocked`, `current-slot`, `slot-count`, `anti` (ARB), `secure`, `version-bootloader`, `serialno` değişkenleri okunur.
+- **Hafif USB Hotplug İzleme & ADB Yönetimi:** Yerelde kurulu araçlarla indirme tetiklemeden hızlı USB durum yoklaması yapılır; ADB tarafında `devices -l`, `getprop`, tek tıkla Fastboot/Recovery/Normal yeniden başlatma ve `kill-server` / `start-server` işlemleri desteklenir.
+
+### 6. Arayüz, Güvenlik, Yerelleştirme ve Paketleme
+- **Asenkron PyQt5 Mimarisi:** Tüm ağ, NTP, Selenium, Fastboot, ADB, sürücü ve güncelleme işlemleri ayrı `QThread` işçilerinde Signals/Slots ile yürütülerek arayüzün donması önlenir; System Tray ve sesli bildirimler entegredir.
+- **Thread-Safe Loglama & Hassas Veri Maskeleme:** `SessionLogger` (`threading.Lock`) ile eşzamanlı güvenli dosya yazımı, `html.escape` ile HTML/XSS güvenliği ve Regex + aktif sır listesi tabanlı `mask_sensitive_text()` (`***GİZLENDİ***`) ile güvenli paylaşım sağlanır.
+- **Canlı i18n, Profiller, Bekleme Takibi & Güncelleme Denetimi:** `i18n.py` ile yeniden başlatmadan TR/EN geçiş, `settings.json` içinde çoklu hesap profilleri, UTC ISO zaman damgalı kod `20036` 72/168 saat geri sayımı ve GitHub Releases API (`releases/latest`) üzerinden sürüm karşılaştırması yapılır.
+- **Optimize Tek Dosya EXE Paketleme:** PyInstaller `--onefile --windowed --optimize=2 --noupx` bayrakları, `sys._MEIPASS` gömülü kaynak yönetimi, kullanılmayan Qt/Selenium/std modüllerinin dışlanması ve Windows `VSVersionInfo` enjeksiyonu kullanılır.
 
 ---
 
 ## ✨ Öne Çıkan Özellikler
 
-### 🖥️ **Modern Arayüz & Çoklu Dil (TR / EN)**
-* **PyQt5 GUI:** Kullanımı kolay, profesyonel karanlık tema
-* **Kompakt Üst Başlık & Canlı Saatler:** Daraltılmış başlık barının sağında canlı **⏳ 00:00'A** geri sayım sayacı, NTP senkronlu **🇨🇳 Pekin (UTC+8)** ve **🇹🇷 Türkiye (UTC+3)** saatleri, manuel **🔄** NTP yenileme butonu, canlı **TR / EN** dil seçici (`i18n.py`) ve otomatik **USB Hotplug rozeti** (`🟢 ADB` / `🟠 Fastboot` / `🟡 ADB Yetkisiz` / `⚪ USB Yok`)
-* **Canlı Log & Güvenli Paylaşım:** Renkli, HTML-güvenli işlem günlüğü; **"📋 Güvenli Kopyala"** ile token/çerez/ID değerleri maskelenerek panoya kopyalanır ve **"📂 Loglar"** ile `logs/` klasörüne hızlı erişim sağlanır
-* 📁 **Thread-Safe Kalıcı Log Sistemi:** Tüm işlemler EXE/script yanında `logs/` klasörüne kaydedilir
-* **System Tray & Sesli Bildirimler:** Arka planda çalışma desteği, Pekin 00:00'a 5 dakika kala ve onay/kilit açma anında masaüstü + sesli bildirim
-* **GitHub Otomatik Güncelleme Kontrolü:** Alt bardaki **"🔄 Güncelleme"** butonuyla GitHub Releases API üzerinden yeni sürüm kontrolü
-* **Splash Screen:** MiuiTürkiye forum logosu ile profesyonel açılış
-
-### 🕒 **Milisaniyelik Hassasiyet & Sapma Analizi**
-* **Paralel Çoklu NTP Hız Ölçümü:** `time.cloudflare.com`, `time.google.com`, `pool.ntp.org`, `ntp.aliyun.com` ve `time.windows.com` sunucularının tamamını eşzamanlı ölçer, her birinin gecikmesini (`[NTP] time.cloudflare.com 54.45ms`) loglar ve en düşük gecikmeli sunucuyu otomatik seçer
-* **Açılışta Otomatik Saat Eşitleme:** Program açılır açılmaz en hızlı NTP sunucusuna göre Pekin ve Türkiye saatlerini senkronize eder
-* **Monotonic Saat Desteği:** Bekleme döngüsünde Windows saat senkronizasyonu sıçramalarından etkilenmez
-* **Feed Time Kontrolü:** İnternet hızınıza göre optimize edilebilir (varsayılan: 450ms)
-* **Çoklu Ping Ölçümü:** Isınma isteği sonrası 5 örnekle gerçekçi medyan ping hesabı
-* **Sunucu Saati Sapma Analizi & Otomatik Feedtime Önerisi:** İstekler sonrası HTTP `Date` başlıklarını ve medyan RTT değerini analiz ederek ertesi gün için en uygun `Feedtime (ms)` önerisini hesaplar ve **"⚡ Öneriyi Uygula"** ile tek tıkla uygular
-
-### 🔍 **Hesap / Token Durum Kontrolü & Sessiz Onay Doğrulaması**
-* **Ön Kontrol (`bl-switch/state`):** Beklemeye geçmeden önce token geçerliliği, `is_pass` ve `button_state` durumunu doğrular
-* **Sessiz Onay Doğrulaması:** Başvuru sonrası yoğunluk nedeniyle kota uyarısı dönse bile arka planda tanımlanan onayları otomatik tespit eder
-* **Detaylı Yanıt Ayrıştırma:** `apply_result` (`1`, `3`, `4`), `100001`/`100003`/`100004` ve `deadline_format` bilgilerini anlaşılır şekilde raporlar
-
-### 🌍 **Global API & Bağlantı Optimizasyonu**
-* **Singapur Global API (`sgp-api.buy.mi.com`):** Doğrulanmış aktif endpoint ✅
-* **DNS Ön Bellekleme:** İstek öncesi DNS çözümlemesi ve bağlantı hazırlığı
-* **Connection Pre-warming:** Hedef saatten 2 saniye önce TCP/SSL bağlantısını önceden ısıtma
-* **Yapılandırılabilir App Sürümü:** Gelişmiş ayarlardan Cookie `versionCode` / `versionName` özelleştirilebilir
-
-### 🔑 **Otomatik Token Sistemi, Çoklu Profiller & Kalıcı Ayarlar**
-* **Selenium 4 Dahili Selenium Manager:** Harici driver yöneticisine gerek kalmadan Chrome sürümüne uygun ChromeDriver'ı otomatik yönetir
-* **Anında Kapatma Algılama:** Tarayıcı penceresi kapatıldığında takılmadan işlemi sonlandırır
-* **Çoklu Hesap Profilleri (`settings.json`):** Birden fazla Xiaomi hesabının Token, User ID ve Fastboot oturum/bölge bilgilerini isimlendirerek kaydetme, tek tıkla profil değiştirme ve silme
-* **Kalıcı Ayarlar (`settings.json`):** Thread sayısı, feedtime, gelişmiş ayarlar, dil seçimi, sesli bildirim tercihi ve isteğe bağlı kimlik/oturum kaydı
-
-### 💻 **All-in-One (3 Sekmeli) Yapı & Ortak Çekirdek**
-* **Ortak Çekirdek (`core.py`, `fastboot_unlock.py`, `i18n.py`):** Zamanlama/API, 2. aşama Fastboot/ADB/USB sürücü ve TR/EN yerelleştirme modülleri temiz şekilde ayrılmıştır
-* **Sekme 1 — Kota Başvurusu (`core.py`):** Pekin 00:00 kotasını yakalamak için çoklu NTP, pre-warming, paralel API başvurusu, çoklu hesap profilleri ve sunucu saati sapma analizi
-* **Sekme 2 — Fastboot Kilit Aç (`fastboot_unlock.py`):** İzin alındıktan ve bekleme süresi dolduktan sonra `unlockApi` oturumu açma, cihaz/token tarama, **🔎 Teşhis (`getvar`)** (`product`, `unlocked`, `current-slot`, `slot-count`, `anti` ARB, `secure`, `version-bootloader`, `serialno`), **⏱️ 72 / 168 Saat Bekleme Takibi (Kod `20036`)** canlı geri sayım bandı, `encryptData` imzalama, `fastboot stage` + `fastboot oem unlock` ve Fastboot Reboot
-* **Sekme 3 — ADB & Sürücüler (`tools/`):** Portable `tools/` klasörü altına otomatik **ADB + Fastboot (`platform-tools`)** ve **Xiaomi Resmi USB Driver (`tools/xiaomi_driver/`, imzalı `driver/win10/android_winusb.inf` + `MiUsbDriver.exe`)** indirme/kurma; **🩺 Sürücü Teşhisi** (Windows `Get-PnpDevice` ile Android/Xiaomi/Fastboot/ADB sürücü ve sarı ünlem kontrolü), ADB cihaz tarama, tek tıkla Fastboot/Recovery/Normal yeniden başlatma ve ADB sunucu yenileme
-* **GUI Version:** 3 sekmeli grafiksel arayüz (önerilen)
-* **CLI Version:** Etkileşimli 5 seçenekli menü ile 1. aşama komut satırı sürümü
-
----
-
-## 📖 İçindekiler
-
-- [Kurulum](#-kurulum)
-- [Kullanım](#-kullanım-kılavuzu)
-- [Log Sistemi](#-log-sistemi)
-- [Gelişmiş Ayarlar](#-gelişmiş-ayarlar)
-- [Proje Yapısı](#-proje-yapısı)
-- [Sorun Giderme](#-sorun-giderme)
-- [Değişiklik Günlüğü](#-değişiklik-günlüğü)
-- [Lisans](#-lisans)
+- 🖥️ **Modern Karanlık PyQt5 Arayüz & Canlı TR / EN:** Üst barda canlı `⏳ 00:00'A` geri sayımı, Pekin (`UTC+8`) / Türkiye (`UTC+3`) saatleri, manuel NTP yenileme, otomatik USB Hotplug rozeti (`🟢 ADB` / `🟠 Fastboot` / `🟡 ADB Yetkisiz` / `⚪ USB Yok`) ve anlık dil değiştirici
+- ⏰ **Milisaniyelik NTP & Sapma Analizi:** 5 sunucuda paralel ölçüm, monotonic saatle sıfır kayma, 5 örnekle medyan ping testi ve ertesi gün için tek tıkla `Feedtime (ms)` önerisi
+- 👤 **Çoklu Hesap Profilleri:** Birden fazla hesabın Token, User ID ve Fastboot oturum/bölge bilgilerini isimlendirip `settings.json` üzerinden yönetme
+- 🔓 **Entegre 2. Aşama Fastboot Kilit Açma:** `unlockApi` oturumu, cihaz/ARB teşhisi (`getvar`), Türkçe hata kodları (`10013`–`30002`), kod `20036` 72/168 saat canlı geri sayım bandı ve Fastboot Reboot
+- 🛠️ **Portable `tools/` & Resmi USB Sürücü:** Otomatik Google `platform-tools`, HTTP Range ile Xiaomi resmi USB Driver kurulumu, `MiUsbDriver.exe` kısayolu, `Get-PnpDevice` sürücü teşhisi ve ADB yeniden başlatma kontrolleri
+- 🔔 **Bildirimler & Güvenli Günlük:** 5 dakika kala ve onay/kilit açma anında sesli + System Tray bildirimi, **`📋 Güvenli Kopyala`** ile maskeli log paylaşımı ve **`📂 Loglar`** kısayolu
+- 🔄 **Otomatik Güncelleme Kontrolü:** Alt bardan veya Gelişmiş Ayarlar'dan GitHub Releases API sürüm kontrolü
 
 ---
 
@@ -88,133 +100,82 @@ Bu proje, **[pwnj/auto-hyperos-unlocker](https://github.com/pwnj/auto-hyperos-un
 
 ### 📥 Windows Kullanıcıları (Önerilen)
 
-**EXE ile Kullanım (Kurulum Gerektirmez):**
-1. Release sayfasından `HyperOSUnlocker.exe` dosyasını indirin
-2. Dosyayı çift tıklayarak çalıştırın
-3. Windows Defender uyarısı gelirse: "Daha fazla bilgi" → "Yine de çalıştır"
+1. [**Releases sayfasından `HyperOSUnlocker.exe` (v2.2.0)**](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.0) dosyasını indirin.
+2. Dosyayı çift tıklayarak çalıştırın (kurulum gerektirmez).
+3. Windows Defender uyarısı çıkarsa: **"Daha fazla bilgi" → "Yine de çalıştır"**.
 
-> 💡 EXE dosyası PyInstaller ile paketlenmiştir. Kaynak kod tamamen açık ve incelenebilir.
+### 🐍 Kaynak Koddan Çalıştırma
 
-### 🐍 Python ile Çalıştırma
+```bash
+pip install -r requirements.txt
 
-1. Python 3.8 veya üzeri bir sürümün yüklü olduğundan emin olun
-2. Gerekli kütüphaneleri yükleyin:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. **GUI** uygulamasını çalıştırın:
-   ```bash
-   python hyperosunlocker_gui.py
-   ```
-4. **CLI** versiyonunu çalıştırın:
-   ```bash
-   python hyperosunlocker.py
-   ```
-5. **EXE Derlemek İçin (İsteğe Bağlı):**
-   ```bash
-   pip install pyinstaller>=6.10.0
-   python build_exe.py
-   ```
+# GUI sürümü (önerilen)
+python hyperosunlocker_gui.py
 
-**Gerekli Paketler (`requirements.txt`):**
-- `PyQt5>=5.15.11,<6.0` - GUI framework
-- `selenium>=4.25.0,<5.0` - Otomatik token alma, `unlockApi` girişi ve dahili Selenium Manager
-- `urllib3>=2.3.0,<3.0` - Hızlı HTTP bağlantı havuzu
-- `ntplib>=0.4.0,<1.0` - Çoklu NTP zaman senkronizasyonu
-- `requests>=2.31.0,<3.0` & `pyaes>=1.6.1,<2.0` - 2. Aşama Fastboot `unlockApi` şifreli iletişim protokolü
+# CLI sürümü (1. aşama)
+python hyperosunlocker.py
 
-> ℹ️ `pytz` ve `webdriver-manager` bağımlılıkları v2.0.0 ile kaldırılmıştır; Pekin saati (`UTC+8`) Python standart kütüphanesiyle, ChromeDriver ise Selenium 4'ün dahili Selenium Manager'ı ile yönetilir.
+# İsteğe bağlı: Tek dosya EXE derleme
+pip install pyinstaller>=6.10.0
+python build_exe.py
+```
+
+### 📦 Bağımlılıklar (`requirements.txt`)
+
+| Paket | Sürüm | Kullanım Amacı |
+| :--- | :--- | :--- |
+| `PyQt5` | `>=5.15.11,<6.0` | Masaüstü grafiksel arayüz ve `QThread` işçileri |
+| `selenium` | `>=4.25.0,<5.0` | Otomatik token/CDP oturum yakalama ve dahili Selenium Manager |
+| `urllib3` | `>=2.3.0,<3.0` | Kalıcı ve düşük gecikmeli HTTP bağlantı havuzu |
+| `ntplib` | `>=0.4.0,<1.0` | Paralel çoklu NTP zaman senkronizasyonu |
+| `requests` | `>=2.31.0,<3.0` | 2. Aşama `unlockApi` iletişimi ve HTTP Range ZIP indirme |
+| `pyaes` | `>=1.6.1,<2.0` | `unlockApi` `AES-128-CBC` şifreleme/çözme |
+
+> ℹ️ `pytz` ve `webdriver-manager` bağımlılıkları v2.0.0 ile kaldırılmıştır; saat dilimleri Python standart kütüphanesiyle, ChromeDriver ise Selenium 4 Selenium Manager ile yönetilir.
 
 ---
 
 ## 📖 Kullanım Kılavuzu
 
-### 🖥️ GUI Versiyonu (Önerilen)
+### 🖥️ GUI Sürümü
 
-> 💡 **Üst Bar & Alt Bar Kısayolları:** Üst barda canlı **⏳ 00:00'A** geri sayımı, NTP senkronlu **Pekin (UTC+8)** / **Türkiye (UTC+3)** saatleri, manuel **🔄** NTP yenileme, otomatik **USB Hotplug rozeti** (`🟢 ADB` / `🟠 Fastboot` / `🟡 ADB Yetkisiz` / `⚪ USB Yok`) ve canlı **TR / EN** dil butonu yer alır. Alt bardaki **🔄 Güncelleme** butonuyla GitHub Releases üzerinden yeni sürüm kontrol edilebilir.
+> 💡 **Üst Bar & Alt Bar:** Üst barda canlı **⏳ 00:00'A** geri sayımı, NTP senkronlu **Pekin (UTC+8)** / **Türkiye (UTC+3)** saatleri, manuel **🔄** NTP yenileme, otomatik **USB Hotplug rozeti** ve canlı **TR / EN** dil butonu; alt barda ise **🔄 Güncelleme** kontrolü bulunur.
 
-#### **Hızlı Başlangıç (Sekme 1 — Kota Başvurusu):**
+#### Sekme 1 — Kota Başvurusu
+1. **Token Al & Profil Yönet:** **"🔑 Otomatik Token ve User ID Al"** ile Chrome üzerinden Xiaomi Community hesabınıza giriş yapın. Birden fazla hesap için **`Profil:`** alanından **"➕ Kaydet"** / **"🗑️ Sil"** ile profil yönetebilir, **"🔍 Durum Kontrol Et"** ile uygunluğu anında doğrulayabilirsiniz.
+2. **Zamanlama Ayarları:** **"⚡ Otomatik Optimizasyon (Ping Testi)"** ile 5 örnekle medyan ping ölçüp optimal `Feedtime (ms)` ve thread aralığını otomatik uygulayın (önerilen thread: `10–20`, feedtime: `300–500ms`).
+3. **Başlat & İzle:** Saat `23:59:00` civarında **"🚀 Başlat"** butonuna basın. Program DNS ön bellekleme, ön durum kontrolü, çoklu NTP senkronizasyonu, monotonic bekleme (5 dk kala sesli/tray uyarı), ateşleme ve sessiz onay doğrulamasını otomatik yürütür.
+4. **Sapma Analizi & Test:** İstekler sonrası önerilen `Feedtime (ms)` değerini **"⚡ Öneriyi Uygula"** ile tek tıkla kaydedebilir, zaman beklemeden denemek için **"🧪 Test Et"** butonunu kullanabilirsiniz.
 
-1. **Token Al, Profil Yönet ve Durumu Kontrol Et:**
-   - Uygulamayı açın ve **"🔑 Otomatik Token ve User ID Al"** butonuna tıklayın
-   - Açılan Chrome penceresinde **Xiaomi Community** hesabınıza giriş yapın
-   - Token ve User ID otomatik alınacak ve kutulara yazılacak
-   - İsterseniz **"💾 Bilgileri kaydet"** kutucuğunu işaretleyerek `settings.json`'a kaydedin
-   - Birden fazla hesap kullanıyorsanız üstteki **`Profil:`** seçicisinden **"➕ Kaydet"** ile isimlendirerek kaydedebilir, tek tıkla profiller arası geçiş yapabilir veya **"🗑️ Sil"** ile kaldırabilirsiniz
-   - **"🔍 Durum Kontrol Et"** butonuyla token geçerliliğini ve hesap uygunluğunu anında test edin
+#### Sekme 2 — Fastboot Kilit Aç
+1. **Mi Hesabı Oturumu:** **"🔑 Mi Hesabı ile Giriş Yap (Tarayıcı)"** ile giriş yapın; `passToken`, `userId` ve sunucu bölgesi otomatik algılanır. İsteğe bağlı olarak **"💾 Fastboot oturumunu kaydet (settings.json)"** işaretlenebilir.
+2. **Fastboot Kurulumu & Teşhis:** Telefonu Fastboot modunda bağlayın. Gerekirse **"📦 Fastboot İndir / Kontrol"** ile `platform-tools` indirilir; **"📱 Fastboot Cihazı Tara"** ile kod adı, kilit durumu ve `deviceToken`, **"🔎 Teşhis (getvar)"** ile ayrıntılı cihaz/ARB değişkenleri okunur.
+3. **Kilit Açma & Bekleme Takibi:** **"🔓 Bootloader Kilidini Aç"** butonuna basın; veri silme uyarısını onayladıktan sonra `encryptData` indirilir ve `fastboot stage` + `fastboot oem unlock` çalıştırılır. Sunucu kod **`20036`** döndürürse kalan 72 / 168 saat canlı geri sayım bandında takip edilir. Gerekirse **"🔄 Fastboot Reboot"** ile cihaz yeniden başlatılır.
 
-2. **Ayarlar:**
-   - **Thread Sayısı:** İnternet hızınıza göre 10-20 arası önerilir
-   - **Feedtime (ms):** İnternet pinginize göre 300-500ms arası idealdir
-   - **⚡ Otomatik Optimizasyon (Ping Testi):** Arka planda 5 örnekle medyan ping ölçüp optimal ayarları uygular
+#### Sekme 3 — ADB & Sürücüler
+- **Portable `tools/` Yönetimi:** `platform-tools` (`tools/platform-tools/`) ve Xiaomi Resmi USB Driver (`tools/xiaomi_driver/`) EXE/script yanında saklanır.
+- **USB Sürücü Kurulumu & Teşhis:** **"🔌 Xiaomi USB Driver Kur"** resmi arşivden HTTP Range ile yalnızca sürücü dosyalarını (~3–5 MB) indirip `pnputil.exe` (UAC) ile kurar; isterseniz **"🚀 MiUsbDriver.exe"** ile grafik kurucuyu açabilirsiniz. **"🩺 Sürücü Teşhisi"** Windows `Get-PnpDevice` üzerinden sürücü hatalarını raporlar; **"📂 tools Klasörü"** ve **"🖥️ Aygıt Yöneticisi"** kısayolları hazırdır.
+- **ADB İşlemleri:** USB Hata Ayıklama açıkken cihaz bilgilerini tarama, tek tıkla **Fastboot / Recovery / Normal** yeniden başlatma ve **ADB Sunucuyu Yenile** (`kill-server` + `start-server`).
 
-3. **Gelişmiş Ayarlar (İsteğe Bağlı):**
-   - **"🔧 Gelişmiş Ayarlar..."** butonuyla yeniden deneme sayısı, thread aralığı, timeout, DNS ön bellekleme, işlem öncesi/sonrası durum kontrolü, sesli bildirim, GitHub güncelleme deposu ve `versionCode`/`versionName` ayarlarını yapılandırın
-
-4. **Başlat:**
-   - Saat **23:59:00** civarında **"🚀 Başlat"** butonuna basın
-   - Program otomatik olarak:
-     - 🌐 DNS ön belleğe alma işlemini yapar
-     - 🔍 Token ve hesap uygunluğunu doğrular
-     - ⏰ Çoklu NTP sunucusu ile Pekin saatini senkronize eder
-     - ⏳ Gece 00:00'a kadar sapmasız monotonic saatle bekler (5 dk kala sesli/tray uyarısı verir)
-     - 🚀 Feed Time süresi kadar önce istekleri ateşler
-     - 🔎 Gerekirse işlem sonrası sessiz onay kontrolü yapar
-
-5. **İzle & Sapma Analizi:**
-   - Log ekranından sunucu yanıtlarını ve milisaniyeleri takip edin
-   - İstekler tamamlandıktan sonra sunucu `Date` başlıkları ve medyan RTT analiz edilir; ertesi gün için önerilen `Feedtime (ms)` değerini **"⚡ Öneriyi Uygula"** butonuyla tek tıkla kaydedebilirsiniz
-   - 📁 Tüm işlemler otomatik olarak `logs/` klasörüne kaydedilir
-
-#### **Test Modu:**
-- **"🧪 Test Et"** butonuyla zaman beklemeden direkt istek gönderip sisteminizi kontrol edebilirsiniz
-
-#### **Sekme 2 — 🔓 Fastboot Kilit Aç (2. Aşama):**
-1. **Mi Hesabı Girişi:** **"🔑 Mi Hesabı ile Giriş Yap (Tarayıcı)"** ile giriş yapın; `passToken`, `userId` ve sunucu bölgesi (`Singapore` / `Europe` / `Russia` / `India` / `China`) otomatik algılanır. İsterseniz **"💾 Fastboot oturumunu kaydet (settings.json)"** seçeneğiyle oturumu saklayabilirsiniz.
-2. **Fastboot Kurulumu, Cihaz Tarama & Teşhis:** Telefonu **Fastboot** modunda USB ile bağlayın. Gerekirse **"📦 Fastboot İndir / Kontrol"** ile Google resmi `platform-tools` EXE/script yanındaki `tools/` klasörüne otomatik indirilir; **"📱 Fastboot Cihazı Tara"** ile kod adı, kilit durumu ve `deviceToken` okunur. **"🔎 Teşhis (getvar)"** ile `product`, `unlocked`, `current-slot`, `slot-count`, `anti` (ARB), `secure`, `version-bootloader` ve `serialno` bilgilerini görüntüleyebilirsiniz.
-3. **Kilit Açma, Bekleme Takibi & Reboot:** **"🔓 Bootloader Kilidini Aç"** butonuna basın; sunucudan veri silme durumu sorulup onayınız alındıktan sonra `encryptData` indirilir ve `fastboot stage` + `fastboot oem unlock` çalıştırılır. Sunucu kod **`20036`** döndürürse kalan 72 / 168 saat otomatik ayrıştırılır ve sekmede canlı geri sayım bandı olarak takip edilir. Gerekirse **"🔄 Fastboot Reboot"** ile cihazı yeniden başlatabilirsiniz.
-
-#### **Sekme 3 — 🛠️ ADB & Sürücüler:**
-- **Portable `tools/` Klasörü:** İndirilen `platform-tools` (`tools/platform-tools/`) ve Xiaomi Resmi USB Driver (`tools/xiaomi_driver/`) doğrudan EXE/script yanındaki `tools/` klasörüne kaydedilir.
-- **Xiaomi Resmi USB Sürücü Kurulumu & Teşhis:** **"🔌 Xiaomi USB Driver Kur"** butonu Xiaomi resmi arşivinden HTTP Range ile yalnızca sürücü dosyalarını (~3–5 MB: imzalı `driver/win10/android_winusb.inf`, `xiaomiwinusba64.cat`, `xiaomiwinusb86.cat`, `MiUsbDriver.exe`) indirip Windows `pnputil.exe` (UAC yönetici onayıyla) üzerinden kurar; isterseniz **"🚀 MiUsbDriver.exe"** ile Xiaomi'nin resmi grafik kurucusunu da doğrudan başlatabilirsiniz. **"🩺 Sürücü Teşhisi"** butonu Windows `Get-PnpDevice` üzerinden Android/Xiaomi/Fastboot/ADB aygıtlarını tarayıp sarı ünlemli sürücü sorunlarını raporlar. Hızlı erişim için **"📂 tools Klasörü"** ve **"🖥️ Aygıt Yöneticisi"** kısayolları mevcuttur.
-- **ADB Modu:** USB Hata Ayıklama açıkken cihaz model/kod adı/Android & HyperOS sürümü/kilit durumunu tarama, tek tıkla **Fastboot** / **Recovery** / **Normal** moda yeniden başlatma ve **ADB Sunucuyu Yenile** (`kill-server` + `start-server`) işlemleri yapılabilir.
-
----
-
-### 💻 CLI Versiyonu
+### 💻 CLI Sürümü
 
 ```bash
 python hyperosunlocker.py
 ```
 
-CLI açıldığında etkileşimli menü üzerinden:
 1. 🚀 Zamanlanmış Başvuru Başlat (Pekin 00:00)
 2. 🔍 Hesap / Token Durumunu Kontrol Et
 3. ⚡ Ping Testi ve Otomatik Optimizasyon
 4. 🧪 Test Modu (Beklemeden İstek Gönder)
 5. 🚪 Çıkış
 
-> 💡 İsterseniz `HYPEROS_TOKEN` ve `HYPEROS_USER_ID` ortam değişkenlerini veya `settings.json` dosyasını da kullanabilirsiniz.
+> 💡 `HYPEROS_TOKEN` ve `HYPEROS_USER_ID` ortam değişkenleri veya `settings.json` dosyası doğrudan okunabilir.
 
 ---
 
 ## 📁 Log Sistemi
 
-### Otomatik Log Kaydı
-
-Program çalıştığında **EXE/script yanında** otomatik olarak `logs/` klasörü oluşturur ve tüm işlemleri thread-safe şekilde kaydeder.
-
-#### GUI Log Formatı:
-```
-logs/hyperosunlocker_20261217_143055.log
-```
-
-#### CLI Log Formatı:
-```
-logs/hyperosunlocker_cli_20261217_143055.log
-```
-
-### Log Dosyası İçeriği
+Program çalıştığında EXE/script yanında otomatik olarak `logs/` klasörü oluşturulur (`hyperosunlocker_YYYYMMDD_HHMMSS.log` / `hyperosunlocker_cli_YYYYMMDD_HHMMSS.log`).
 
 ```log
 ============================================================
@@ -224,39 +185,33 @@ Copyright © 2026 SerdarOnline
 ============================================================
 
 [2026-12-17 14:30:55] [SUCCESS] 🚀 Program başlatıldı - HyperOS Bootloader Unlocker v2.2.0
-[2026-12-17 14:30:55] [INFO] 📁 Log dosyası: C:\...\logs\hyperosunlocker_20261217_143055.log
-[2026-12-17 14:30:55] [INFO] ⏰ NTP sunucuları ölçülüyor...
 [2026-12-17 14:30:55] [INFO] [NTP] time.cloudflare.com 54.45ms
-[2026-12-17 14:30:55] [INFO] [NTP] time.google.com 63.71ms
 [2026-12-17 14:30:55] [INFO] [NTP] pool.ntp.org 26.65ms
 [2026-12-17 14:30:55] [SUCCESS] ✅ En hızlı NTP: pool.ntp.org (26.65ms) | Pekin: 19:30:55 | Türkiye: 14:30:55
 ...
 [2026-12-17 23:59:59] [SUCCESS] 🎉 BAŞARILI! Kilit açma izni alındı!
-
-============================================================
-Program Kapandı: 2026-12-17 19:01:10
-============================================================
 ```
 
 ### 🔒 Güvenli Log Paylaşımı (`📋 Güvenli Kopyala`)
-
-Forumda veya destek konularında log paylaşırken kişisel verilerinizi korumak için işlem günlüğü başlığındaki **"📋 Güvenli Kopyala"** butonunu kullanabilirsiniz. Bu işlem `new_bbs_serviceToken`, `passToken`, `serviceToken`, `popRunToken`, `ssecurity`, `userId` ve oturumda aktif olan hassas değerleri otomatik olarak `***GİZLENDİ***` ifadesiyle maskeler. Tüm ham log dosyalarına **"📂 Loglar"** butonuyla doğrudan ulaşabilirsiniz.
+Forum veya destek konularında günlük paylaşırken **"📋 Güvenli Kopyala"** butonunu kullanın; `new_bbs_serviceToken`, `passToken`, `serviceToken`, `popRunToken`, `ssecurity`, `userId` ve oturumdaki aktif hassas değerler otomatik olarak `***GİZLENDİ***` ifadesiyle maskelenir. Ham loglara **"📂 Loglar"** ile erişebilirsiniz.
 
 ---
 
 ## 🔧 Gelişmiş Ayarlar
 
-**"🔧 Gelişmiş Ayarlar..."** butonu ile açılan pencerede:
+**"🔧 Gelişmiş Ayarlar..."** penceresindeki yapılandırma seçenekleri:
 
-1. **Hata Yeniden Deneme (0-5):** Sunucu `429`/`5xx` veya ağ hatası verirse aynı thread'in kaç kez yeniden deneyeceği (varsayılan: **2 deneme**)
-2. **Thread Aralığı (0-50ms):** Her thread arasındaki başlatma gecikmesi (varsayılan: **5ms**)
-3. **İstek Timeout (1-10 saniye):** HTTP istekleri için maksimum bekleme süresi (varsayılan: **2 saniye**)
-4. **Uygulama Sürümü (Cookie):** İstek başlıklarında gönderilen `versionCode` (varsayılan: `500411`) ve `versionName` (varsayılan: `5.4.11`)
-5. **DNS Ön Belleğe Alma:** `sgp-api.buy.mi.com` için ön çözümleme (varsayılan: **Aktif**)
-6. **İşlem Öncesi Durum Kontrolü:** Beklemeye geçmeden token ve hesap uygunluğunu kontrol eder (varsayılan: **Aktif**)
-7. **İşlem Sonrası Sessiz Onay Doğrulaması:** İstekler sonrası `bl-switch/state` ile arka plan onaylarını yakalar (varsayılan: **Aktif**)
-8. **Sesli Bildirim:** Onay alındığında ve Pekin `00:00:00`'a 5 dakika kala sesli bildirim çalar (varsayılan: **Aktif**)
-9. **GitHub Güncelleme Deposu:** Sürüm kontrolü için kullanılacak GitHub deposu (`sahip/depo`, ör. `SerdarOnline/HyperosUnlocker`)
+| Ayar | Varsayılan | Açıklama |
+| :--- | :---: | :--- |
+| **Hata Yeniden Deneme** | `2` | `429`/`5xx` veya ağ hatasında thread başına maksimum yeniden deneme (`0–5`) |
+| **Thread Aralığı** | `5 ms` | Ardışık thread başlatmaları arasındaki gecikme (`0–50 ms`) |
+| **İstek Timeout** | `2 sn` | HTTP istekleri için maksimum bekleme süresi (`1–10 sn`) |
+| **Uygulama Sürümü (Cookie)** | `500411` / `5.4.11` | Başlıklarda gönderilen `versionCode` ve `versionName` değerleri |
+| **DNS Ön Belleğe Alma** | `Aktif` | `sgp-api.buy.mi.com` için işlem öncesi DNS çözümlemesi ve ilk bağlantı |
+| **İşlem Öncesi Durum Kontrolü** | `Aktif` | Beklemeye geçmeden token geçerliliği ve uygunluk kontrolü |
+| **İşlem Sonrası Sessiz Onay** | `Aktif` | İstekler sonrası `bl-switch/state` ile gizli onay doğrulaması |
+| **Sesli Bildirim** | `Aktif` | Onay/kilit açma anında ve Pekin `00:00:00`'a 5 dk kala sesli uyarı |
+| **GitHub Güncelleme Deposu** | — | Sürüm kontrolü için depo yolu (`sahip/depo`, ör. `SerdarOnline/HyperosUnlocker`) |
 
 ---
 
@@ -265,9 +220,9 @@ Forumda veya destek konularında log paylaşırken kişisel verilerinizi korumak
 ```text
 HyperosUnlocker/
 ├── core.py                 # Ortak çekirdek (API, NTP, profiller, sapma analizi, log maskeleme, GitHub güncelleme)
-├── fastboot_unlock.py      # 2. Aşama unlockApi/Fastboot, platform-tools, Xiaomi USB sürücü, ADB & teşhis
+├── fastboot_unlock.py      # 2. Aşama unlockApi/Fastboot, HTTP Range sürücü indirme, ADB & PnP teşhis
 ├── i18n.py                 # Canlı Türkçe / İngilizce (TR / EN) yerelleştirme sözlüğü
-├── hyperosunlocker_gui.py  # 3 sekmeli All-in-One PyQt5 grafiksel arayüz
+├── hyperosunlocker_gui.py  # 3 sekmeli PyQt5 grafiksel arayüz
 ├── hyperosunlocker.py      # 1. Aşama etkileşimli CLI sürümü
 ├── build_exe.py            # PyInstaller tek dosya EXE derleme betiği
 ├── HyperOSUnlocker.spec    # PyInstaller yapılandırma dosyası
@@ -276,115 +231,78 @@ HyperosUnlocker/
 
 ---
 
-## 🔄 Değişiklik Günlüğü
-
-### **v2.2.0** - *17 Aralık 2026* ⭐ **GÜNCEL (Pro Utility Pack)**
-- 📊 **Sunucu Saati Sapma Analizi & Otomatik Feedtime Önerisi (Sekme 1):** İstekler sonrası HTTP `Date` yanıtları ile medyan RTT analiz edilir, ertesi gün için en uygun `Feedtime (ms)` önerilip tek tıkla uygulanabilir
-- ⏳ **Canlı Geri Sayım Sayacı & Ses/Tray Bildirimleri:** Üst barda Pekin `00:00:00`'a canlı geri sayım, hedefe 5 dakika kala masaüstü + sesli bildirim ve onay alındığında sesli/tray uyarısı
-- 👤 **Çoklu Hesap Profilleri (`settings.json`):** Birden fazla Xiaomi hesabının Token, User ID ve Fastboot oturum bilgilerini isimlendirerek kaydetme, tek tıkla profil değiştirme ve silme
-- ⏱️ **72 / 168 Saat Bekleme Takibi (Kod `20036`):** Xiaomi `/api/v3/ahaUnlock` kod `20036` döndürdüğünde kalan saat otomatik ayrıştırılır ve Sekme 2'de canlı geri sayım bandı olarak takip edilir
-- 🔌 **Otomatik USB Cihaz Algılama (Hotplug İzleme):** Yerelde kurulu `adb`/`fastboot` varsa üst bardaki rozette cihaz bağlantı durumu (`🟢 ADB` / `🟠 Fastboot` / `⚪ USB Yok`) otomatik gösterilir
-- 🩺 **Tek Tıkla Cihaz & Windows Sürücü Teşhisi:** Fastboot `getvar` (`product`, `unlocked`, `current-slot`, `anti` ARB, `secure`) özeti ve Windows `Get-PnpDevice` üzerinden sarı ünlemli sürücü sorun tespiti
-- 📋 **Token Maskeli Güvenli Log Paylaşımı:** Log başlığındaki **"📋 Güvenli Kopyala"** butonu ile tüm hassas token/çerez/ID değerleri maskelenerek panoya kopyalanır (+ **"📂 Loglar"** klasör kısayolu)
-- 🔄 **GitHub Otomatik Güncelleme Kontrolü:** Gelişmiş ayarlardan veya alt bardan GitHub Releases API üzerinden yeni sürüm kontrolü
-- 🌐 **Türkçe / İngilizce (TR / EN) Canlı Dil Seçeneği:** Üst bardaki dil butonuyla arayüz metinleri anında Türkçe/İngilizce arasında değiştirilebilir
-
-### **v2.1.0** - *17 Aralık 2026* (All-in-One Edition)
-- 🔓 **2. Sekme — Fastboot Kilit Aç (`fastboot_unlock.py`):** `MiForge/MiUnlockTool` (Apache 2.0) protokolü GUI'ye entegre edildi; izin alma ve fiziksel Fastboot kilit açma tek uygulamada birleştirildi (+ **Fastboot Reboot**)
-- 🛠️ **3. Sekme — ADB Modu & Xiaomi Resmi USB Driver:** ADB cihaz tarama, tek tıkla Fastboot/Recovery/Normal yeniden başlatma, ADB sunucu yenileme ve Xiaomi'nin resmi imzalı USB Driver paketini (`driver/win10/android_winusb.inf` + `xiaomiwinusba64.cat` + `MiUsbDriver.exe`) HTTP Range ile sadece ~3–5 MB indirip `pnputil` veya `MiUsbDriver.exe` ile kurma eklendi
-- 📁 **Portable `tools/` Klasörü:** İndirilen tüm `platform-tools` (`adb`, `fastboot`) ve Xiaomi USB sürücü dosyaları (`tools/xiaomi_driver/`) doğrudan EXE/script yanındaki `tools/` klasörüne indirilir
-- 🔑 **Tarayıcıdan `unlockApi` Oturumu:** CDP çerez yakalama (`Network.getAllCookies`) ile `passToken`, `userId` ve hesap bölgesi otomatik alınır
-- 🔐 **Güvenli Çift Aşamalı Kilit Açma:** `check_device_clear` ile veri silme uyarısı ve kullanıcı onayı sonrası `/api/v3/ahaUnlock` (`encryptData`) + `fastboot stage` + `fastboot oem unlock`
-- 📖 **Türkçe Hata Kodları:** `10013`, `10023`, `20030`, `20031`, `20036`, `20045`, `30002` gibi Xiaomi Fastboot hata kodları Türkçe açıklamalarla gösterilir
-
-### **v2.0.0** - *17 Aralık 2026*
-- 🧩 **Ortak `core.py` Mimarisi:** GUI, CLI ve build script tek çekirdek üzerinde birleştirildi
-- 🔍 **Hesap ve Token Durum Kontrolü:** `bl-switch/state` entegrasyonu ile işlem öncesi token/uygunluk kontrolü ve GUI'de **"🔍 Durum Kontrol Et"** butonu
-- 🔎 **Sessiz Onay Doğrulaması:** İşlem sonrası otomatik durum kontrolü ile yoğunluk anındaki gizli onayları tespit etme
-- 🖥️ **Kompakt Üst Başlık & Canlı Saatler:** Daraltılmış başlık barı içine canlı NTP senkronlu **Pekin (UTC+8)** ve **Türkiye (UTC+3)** saatleri ile manuel **🔄** NTP yenileme butonu eklendi
-- ⏰ **Paralel Çoklu NTP Hız Ölçümü + Monotonic Saat:** 5 NTP sunucusu eşzamanlı ölçülür (`[NTP] <sunucu> <ms>ms`), en düşük gecikmeli sunucu otomatik seçilir ve sistem saati sıçramalarına karşı `time.monotonic()` kullanılır
-- ⚡ **Arka Plan Çoklu Ping Optimizasyonu:** Arayüzü dondurmadan ısınma + 5 örnekle medyan ping hesabı
-- 💾 **Kalıcı Ayarlar (`settings.json`):** Thread, feedtime, gelişmiş ayarlar ve isteğe bağlı kimlik bilgisi saklama
-- 🌐 **Selenium 4 Dahili Selenium Manager:** `webdriver-manager` ve `pytz` bağımlılıkları kaldırıldı; tarayıcı kapatma algılama eklendi
-- 🐛 **Kritik GUI & CLI Hata Düzeltmeleri:** Normal modda butonların kilitli kalması, çoklu başarı penceresi, CLI başarı takibi, thread-safe loglama ve kapanışta thread temizliği düzeltildi
-- 🛠️ **EXE Build Düzeltmesi:** `build_exe.py` içindeki `selenium.webdriver.chrome` ve `email` dışlama hataları kaldırıldı, `HyperOSUnlocker.spec` temizlendi, yedek bozuk `.spec` silindi
-- 📦 **Güncel Bağımlılıklar:** `PyQt5>=5.15.11`, `selenium>=4.25.0`, `urllib3>=2.3.0`, `ntplib>=0.4.0`
-
-### **v1.2.0** - *13 Şubat 2026* ( cloude33 Bildiri için teşekkürler )
-- 📂 Log klasörü konumu optimize edildi - EXE'nin yanında `logs/` oluşturulur
-- 🔧 ChromeDriver yönetimi iyileştirildi - webdriver-manager standart API kullanımı
-- 🛠️ EXE ve script modları için akıllı path detection (`sys.frozen` kontrolü)
-- 🚨 ChromeDriver hata raporlama detaylandırıldı (150 karakter mesaj)
-- 💡 Gelişmiş hata çözüm önerileri eklenildi
-- 🐛 `cache_valid_range` uyumluluk sorunu düzeltildi
-
-### **v1.1.0** - *10 Şubat 2026*
-- 📁 Kalıcı log sistemi - Tüm işlemler `logs/` klasörüne kaydedilir
-- 📊 Session lifecycle tracking (başlangıç/bitiş/hata logları)
-- 🧹 HTML tag cleaning - Log dosyalarında temiz metin
-- 💻 CLI versiyonunda da log desteği
-- 🔄 ChromeDriver otomatik güncelleme ve bot protection bypass
-
-### **v1.0.0** - *9 Şubat 2026*
-- 🖥️ PyQt5 GUI ile profesyonel arayüz
-- 🔑 Selenium otomatik token alma
-- ⚡ Ping bazlı otomatik optimizasyon
-- 🔧 Gelişmiş ayarlar paneli
-- 🎬 MiuiTürkiye splash screen & System tray desteği
-
----
-
-## ⚠️ Feragatname (Disclaimer)
-
-Bu araç tamamen **eğitim amaçlı** ve Xiaomi'nin resmi başvuru sistemini kolaylaştırmak için yapılmıştır.
-
-**Önemli Notlar:**
-- Hesabınızın başvuru kriterlerini karşılaması gerekir (30 günlük hesap, topluluk puanı vb.)
-- Aracın kullanımıyla ilgili sorumluluk kullanıcıya aittir
-- Herhangi bir cihaz hasarı, veri kaybı veya garanti kaybından geliştirici sorumlu değildir
-
----
-
 ## ❓ Sorun Giderme
 
-### Yaygın Sorunlar ve Çözümleri:
+| Sorun | Çözüm |
+| :--- | :--- |
+| **Token geçersiz / oturum dolmuş (`100001` / `100003`)** | **"🔑 Otomatik Token ve User ID Al"** ile yeniden giriş yapın ve **"🔍 Durum Kontrol Et"** ile doğrulayın. |
+| **NTP zaman senkronizasyon hatası** | İnternet bağlantınızı ve firewall/antivirüs üzerinde `123/UDP` portunun açık olduğunu kontrol edin. |
+| **Kota dolmuş (`100004` / `apply_result=3`)** | Ping testiyle `Feedtime` ve thread aralığını optimize edin; ertesi gün sapma analizi önerisini uygulayın. |
+| **Chrome / `Session Not Created` hatası** | Chrome'u güncelleyin (`chrome://settings/help`), açık pencereleri kapatın ve `pip install --upgrade selenium` çalıştırın. |
+| **Fastboot / ADB cihazı görünmüyor** | Sekme 3'te **"🩺 Sürücü Teşhisi"** çalıştırın; **"🔌 Xiaomi USB Driver Kur"** veya **"🚀 MiUsbDriver.exe"** ile resmi sürücüyü kurup USB 2.0 portu deneyin. |
+| **Kod `20036` — Zorunlu bekleme süresi** | 72/168 saatlik süreyi Sekme 2'deki canlı banttan takip edin; telefonda **tekrar "Hesap ve cihaz ekle" yapmayın** (süre sıfırlanabilir). |
+| **Kod `20031` / `30002` — Hesap bağlı değil veya izin yok** | Önce Sekme 1'den izin alın; telefonda *Geliştirici Seçenekleri → Mi Kilit Açma Durumu → Hesap ve cihaz ekle* adımını mobil veriyle tamamlayın. |
+| **Destek için log paylaşma** | Hassas bilgilerin sızmaması için **"📋 Güvenli Kopyala"** ile maskeli logu kopyalayın. |
+| **Windows Defender uyarısı** | **"Daha fazla bilgi" → "Yine de çalıştır"** seçin; tüm kaynak kod açık ve incelenebilir durumdadır. |
 
-**🔴 "Token geçersiz veya oturum süresi dolmuş (100001 / 100003)"**
-- **"🔑 Otomatik Token ve User ID Al"** ile yeniden giriş yapıp güncel token alın
-- **"🔍 Durum Kontrol Et"** ile token geçerliliğini doğrulayın
+---
 
-**🔴 "NTP Hatası" - Zaman Senkronizasyonu**
-- İnternet bağlantınızı kontrol edin
-- Firewall'un NTP portunu (123/UDP) engellemediğinden emin olun
+## 🔄 Değişiklik Günlüğü
 
-**🔴 "Kota Dolmuş (Quota Reached)"**
-- Günlük kota limitine ulaşmışsınız; Feedtime ve Thread aralığını ping testine göre optimize edin
+### `v2.2.0` — *17 Aralık 2026* ⭐ Güncel
+- 📊 **Sunucu Saati Sapma Analizi & Otomatik Feedtime Önerisi** (HTTP `Date` + medyan RTT analizi ve tek tıkla uygulama)
+- ⏳ **Canlı Geri Sayım Sayacı & Ses/Tray Bildirimleri** (Pekin `00:00:00`'a geri sayım, 5 dk kala ve onay/kilit açma uyarısı)
+- 👤 **Çoklu Hesap Profilleri (`settings.json`)** (isimlendirerek kaydetme, tek tıkla geçiş, silme)
+- ⏱️ **72 / 168 Saat Bekleme Takibi (Kod `20036`)** (Sekme 2'de canlı geri sayım bandı)
+- 🔌 **Otomatik USB Hotplug Rozeti** (`🟢 ADB` / `🟠 Fastboot` / `🟡 ADB Yetkisiz` / `⚪ USB Yok`)
+- 🩺 **Tek Tıkla Cihaz & Windows Sürücü Teşhisi** (Fastboot `getvar` özeti ve Windows `Get-PnpDevice` denetimi)
+- 📋 **Token Maskeli Güvenli Log Paylaşımı** (`📋 Güvenli Kopyala` + `📂 Loglar` kısayolu)
+- 🔄 **GitHub Otomatik Güncelleme Kontrolü** ve 🌐 **Canlı Türkçe / İngilizce (TR / EN) Dil Seçeneği** (`i18n.py`)
 
-**🔴 "Session Not Created" - Tarayıcı Başlatılamıyor**
-- Chrome tarayıcınızı güncelleyin (`chrome://settings/help`)
-- Açık Chrome pencerelerini kapatıp tekrar deneyin
-- `pip install --upgrade selenium` ile Selenium'u güncelleyin
+### `v2.1.0` — *17 Aralık 2026*
+- 🔓 **Sekme 2 — Fastboot Kilit Aç (`fastboot_unlock.py`):** `MiForge/MiUnlockTool` (Apache 2.0) protokolü entegre edildi (+ Fastboot Reboot)
+- 🛠️ **Sekme 3 — ADB Modu & Xiaomi Resmi USB Driver:** HTTP Range ile yalnızca sürücü dosyalarını (~3–5 MB) indirip `pnputil` veya `MiUsbDriver.exe` ile kurma, ADB tarama/yeniden başlatma/sunucu yenileme
+- 📁 **Portable `tools/` Klasörü:** `platform-tools` ve `tools/xiaomi_driver/` EXE/script yanında saklama
+- 🔑 **CDP ile `unlockApi` Oturumu**, 🔐 **Güvenli Çift Aşamalı Kilit Açma** (`check_device_clear` + `encryptData`) ve 📖 **Türkçe Hata Kodları** (`10013`–`30002`)
 
-**🔴 "Fastboot / ADB cihazı algılanmıyor veya sürücü hatası"**
-- Sekme 3 üzerinden **"🩺 Sürücü Teşhisi"** butonunu çalıştırıp sarı ünlemli sürücü uyarısı olup olmadığını kontrol edin
-- **"🔌 Xiaomi USB Driver Kur"** (otomatik `pnputil`) veya **"🚀 MiUsbDriver.exe"** ile resmi Xiaomi USB sürücüsünü kurup farklı bir USB 2.0 portu/kablo deneyin
+### `v2.0.0` — *17 Aralık 2026*
+- 🧩 Ortak `core.py` çekirdek mimarisi, 🔍 `bl-switch/state` ön kontrolü ve 🔎 sessiz onay doğrulaması
+- 🖥️ Kompakt üst başlıkta canlı NTP senkronlu **Pekin / Türkiye** saatleri + manuel **🔄** yenileme
+- ⏰ Paralel çoklu NTP ölçümü + `time.monotonic()` desteği, ⚡ arka plan 5 örnekli medyan ping testi
+- 💾 Kalıcı `settings.json`, 🌐 Selenium 4 dahili Selenium Manager (`webdriver-manager` ve `pytz` kaldırıldı)
+- 🐛 Kritik GUI/CLI hata düzeltmeleri, thread-safe HTML-güvenli loglama ve PyInstaller EXE paketleme düzeltmeleri
 
-**🔴 "Kod 20036 — Zorunlu bekleme süresi"**
-- Xiaomi'nin belirlediği 72 / 168 saatlik bekleme süresi devam ediyor; Sekme 2'deki canlı geri sayım bandı kalan süreyi takip eder
-- Bu süreçte telefonda **tekrar "Hesap ve cihaz ekle" yapmayın**, aksi halde bekleme süresi sıfırlanabilir
+<details>
+<summary><strong>Önceki Sürümler (v1.0.0 – v1.2.0)</strong></summary>
 
-**🔴 "Kod 20031 / 30002 — Hesap cihaza bağlanmamış veya izin yok"**
-- Önce Sekme 1 üzerinden Mi Community kilit açma iznini alın
-- Telefonda *Geliştirici Seçenekleri → Mi Kilit Açma Durumu → Hesap ve cihaz ekle* adımını mobil veri açıkken tamamlayın
+#### `v1.2.0` — *13 Şubat 2026* (cloude33 bildirisi için teşekkürler)
+- EXE yanında `logs/` konumu optimizasyonu ve `sys.frozen` akıllı path tespiti
+- ChromeDriver yönetimi ve hata raporlama iyileştirmeleri, `cache_valid_range` uyumluluk düzeltmesi
 
-**🔴 "Destek için log paylaşmam gerekiyor"**
-- İşlem günlüğü başlığındaki **"📋 Güvenli Kopyala"** butonunu kullanın; hassas token/çerez/User ID değerleri otomatik olarak `***GİZLENDİ***` şeklinde maskelenir
+#### `v1.1.0` — *10 Şubat 2026*
+- Kalıcı log sistemi, oturum yaşam döngüsü takibi ve HTML etiket temizliği
+- CLI sürümünde log desteği ve ChromeDriver otomatik güncelleme / bot koruması iyileştirmesi
 
-**🔴 Windows Defender Uyarısı**
-- "Daha fazla bilgi" → "Yine de çalıştır"
-- Kod açık kaynak - incelenebilir
+#### `v1.0.0` — *9 Şubat 2026*
+- PyQt5 GUI, Selenium otomatik token alma, ping bazlı optimizasyon, gelişmiş ayarlar, splash screen ve System Tray desteği
 
-> 💬 **Daha fazla yardım için:** [MiuiTürkiye Forum](https://forum.miuiturkiye.net/) üzerinden SerdarOnline'a mesaj gönderebilirsiniz.
+</details>
+
+---
+
+## 🔱 Kaynak ve Teşekkür
+
+Bu proje, **[pwnj/auto-hyperos-unlocker](https://github.com/pwnj/auto-hyperos-unlocker)** ve **[MiForge/MiUnlockTool](https://github.com/MiForge/MiUnlockTool)** (`offici5l`, Apache 2.0) projelerinden esinlenilerek geliştirilmiştir. Orijinal API keşifleri ve Fastboot `encryptData` protokolü için **pwnj** ve **offici5l**'e teşekkürlerimi sunarım.
+
+**MiuiTürkiye Community** için **SerdarOnline** tarafından geliştirilmiş ve genişletilmiştir.
+
+---
+
+## ⚠️ Feragatname
+
+Bu araç tamamen **eğitim amaçlı** ve Xiaomi'nin resmi başvuru/kilit açma sürecini kolaylaştırmak için geliştirilmiştir.
+- Hesabınızın Xiaomi başvuru kriterlerini karşılaması gerekir (30 günlük hesap, topluluk puanı vb.).
+- Kullanımdan doğabilecek veri kaybı, garanti kaybı veya cihaz sorunlarından geliştirici sorumlu tutulamaz.
 
 ---
 
@@ -392,40 +310,23 @@ Bu araç tamamen **eğitim amaçlı** ve Xiaomi'nin resmi başvuru sistemini kol
 
 **Copyright © 2026 SerdarOnline. Tüm hakları saklıdır.**
 
-Bu yazılım SerdarOnline tarafından geliştirilmiştir. Telif hakkı koruması altındadır.
-
-**Kullanım Koşulları:**
 - ✅ Kişisel kullanım için ücretsiz
 - ✅ Kaynak kod incelenebilir
-- ❌ Ticari kullanım yasaktır
-- ❌ Kod değiştirme ve dağıtma yasaktır
-- ❌ Yazar bilgisi silinmesi yasaktır
+- ❌ Ticari kullanım, yetkisiz değişiklik/dağıtım ve yazar bilgisinin silinmesi yasaktır
 
 ---
 
 ## 👨‍💻 Geliştirici
 
-**SerdarOnline**  
-MiuiTürkiye Forum Üyesi
-
-- 🌐 **Forum:** [MiuiTürkiye](https://forum.miuiturkiye.net/)
-- 👤 **Profil:** [SerdarOnline](https://forum.miuiturkiye.net/uyeler/serdaronline.99036/)
-- 💬 **Destek:** Forum üzerinden özel mesaj
-
----
+**SerdarOnline** — MiuiTürkiye Forum Üyesi  
+🌐 [MiuiTürkiye Forum](https://forum.miuiturkiye.net/) · 👤 [SerdarOnline Profili](https://forum.miuiturkiye.net/uyeler/serdaronline.99036/) · 💬 Forum üzerinden özel mesaj
 
 <div align="center">
 
-**🔓 HyperOS özgürlüğünün tadını çıkarın!**
-
-*Made with ❤️ by SerdarOnline for MiuiTürkiye Community*
-
-**v2.2.0 - All-in-One & Pro Utility Pack!** 🚀✨
-
 ---
 
-[![MiuiTürkiye](https://img.shields.io/badge/MiuiTürkiye-Forum-FF6600?style=for-the-badge&logo=xiaomi)](https://forum.miuiturkiye.net/)
-[![SerdarOnline](https://img.shields.io/badge/Developer-SerdarOnline-blue?style=for-the-badge)](https://forum.miuiturkiye.net/uyeler/serdaronline.99036/)
-[![Original](https://img.shields.io/badge/Forked_from-pwnj-green?style=for-the-badge&logo=github)](https://github.com/pwnj/auto-hyperos-unlocker)
+[![MiuiTürkiye](https://img.shields.io/badge/MiuiTürkiye-Forum-FF6600?style=for-the-badge&logo=xiaomi&logoColor=white)](https://forum.miuiturkiye.net/)
+[![SerdarOnline](https://img.shields.io/badge/Developer-SerdarOnline-2563EB?style=for-the-badge&logo=github&logoColor=white)](https://forum.miuiturkiye.net/uyeler/serdaronline.99036/)
+[![Original](https://img.shields.io/badge/Inspired_by-pwnj_%26_offici5l-16A34A?style=for-the-badge&logo=git&logoColor=white)](https://github.com/pwnj/auto-hyperos-unlocker)
 
 </div>
