@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 from PyInstaller.utils.hooks import collect_dynamic_libs
 
 binaries = []
@@ -10,7 +11,7 @@ a = Analysis(
     pathex=[],
     binaries=binaries,
     datas=[('xiaomi.ico', '.'), ('forum_logo.png', '.')],
-    hiddenimports=['core'],
+    hiddenimports=['core', 'fastboot_unlock', 'i18n', 'pyaes', 'requests'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -39,6 +40,6 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    version='C:/ServBay/www/hyperosunlocker/version_info.txt',
-    icon=['C:/ServBay/www/hyperosunlocker/xiaomi.ico'],
+    version='version_info.txt' if os.path.exists('version_info.txt') else None,
+    icon=['xiaomi.ico'],
 )

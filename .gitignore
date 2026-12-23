@@ -1,1 +1,12 @@
 venv/
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+logs/
+settings.json
+version_info.txt
+MiUnlockTool/
+platform-tools/
+tools/
