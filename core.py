@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 
 import ntplib
 import urllib3
@@ -28,9 +29,10 @@ import urllib3
 # ═══════════════════════════════════════════════════════════════════
 
 APP_NAME = "HyperOS Bootloader Unlocker"
-APP_VERSION = "2.0.0"
-APP_VERSION_TUPLE = (2, 0, 0, 0)
+APP_VERSION = "2.2.0"
+APP_VERSION_TUPLE = (2, 2, 0, 0)
 COPYRIGHT = "Copyright © 2026 SerdarOnline"
+DEFAULT_GITHUB_REPO = ""
 
 UNLOCK_URL = "https://sgp-api.buy.mi.com/bbs/api/global/apply/bl-auth"
 CHECK_URL = "https://sgp-api.buy.mi.com/bbs/api/global/user/bl-switch/state"
@@ -66,6 +68,19 @@ DEFAULT_SETTINGS = {
     "check_status_after": True,
     "version_code": DEFAULT_VERSION_CODE,
     "version_name": DEFAULT_VERSION_NAME,
+    "fastboot_region": "Singapore",
+    "fastboot_pass_token": "",
+    "fastboot_user_id": "",
+    "fastboot_device_id": "",
+    "fastboot_save_session": False,
+    "fastboot_client_version": "7.6.727.43",
+    "language": "tr",
+    "sound_enabled": True,
+    "github_repo": DEFAULT_GITHUB_REPO,
+    "profiles": [],
+    "active_profile": "",
+    "fastboot_wait_until_utc": "",
+    "fastboot_wait_product": "",
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -143,7 +158,10 @@ def get_settings_path() -> str:
 
 def load_settings() -> dict:
     """settings.json dosyasından ayarları yükle; yoksa varsayılanları döndür."""
-    settings = dict(DEFAULT_SETTINGS)
+    settings = {
+        key: (list(val) if isinstance(val, list) else val)
+        for key, val in DEFAULT_SETTINGS.items()
+    }
     path = get_settings_path()
     if os.path.exists(path):
         try:
@@ -152,7 +170,10 @@ def load_settings() -> dict:
             if isinstance(loaded, dict):
                 for key, default_val in DEFAULT_SETTINGS.items():
                     if key in loaded:
-                        settings[key] = loaded[key]
+                        if key == "profiles":
+                            settings[key] = loaded[key] if isinstance(loaded[key], list) else []
+                        else:
+                            settings[key] = loaded[key]
         except Exception:
             pass
     return settings
@@ -160,15 +181,26 @@ def load_settings() -> dict:
 
 def save_settings(settings: dict) -> bool:
     """Ayarları settings.json dosyasına kaydet."""
-    data = dict(DEFAULT_SETTINGS)
+    data = {
+        key: (list(val) if isinstance(val, list) else val)
+        for key, val in DEFAULT_SETTINGS.items()
+    }
     if isinstance(settings, dict):
         for key in DEFAULT_SETTINGS:
             if key in settings:
-                data[key] = settings[key]
+                if key == "profiles":
+                    data[key] = list(settings[key]) if isinstance(settings[key], list) else []
+                else:
+                    data[key] = settings[key]
 
     if not data.get("save_credentials", False):
         data["token"] = ""
         data["user_id"] = ""
+
+    if not data.get("fastboot_save_session", False):
+        data["fastboot_pass_token"] = ""
+        data["fastboot_user_id"] = ""
+        data["fastboot_device_id"] = ""
 
     try:
         with open(get_settings_path(), "w", encoding="utf-8") as f:
@@ -703,4 +735,264 @@ def parse_apply_response(http_status: int, raw_body: bytes) -> dict:
         "message": f"Sunucu yanıtı (Kod: {code}): {data}",
         "raw": data,
     }
+
+
+# ═══════════════════════════════════════════════════════════════════
+# ÇOKLU HESAP PROFİLLERİ
+# ═══════════════════════════════════════════════════════════════════
+
+def get_profile_by_name(profiles: list, name: str):
+    """İsme göre profil sözlüğünü döndür (büyük/küçük harf duyarsız)."""
+    target = (name or "").strip().lower()
+    if not target or not isinstance(profiles, list):
+        return None
+    for item in profiles:
+        if isinstance(item, dict) and str(item.get("name", "")).strip().lower() == target:
+            return dict(item)
+    return None
+
+
+def upsert_profile(profiles: list, profile_data: dict) -> list:
+    """Profili listeye ekle veya aynı isimle mevcutsa güncelle."""
+    name = str((profile_data or {}).get("name", "")).strip()
+    if not name:
+        return list(profiles or [])
+
+    clean_entry = {
+        "name": name,
+        "token": str(profile_data.get("token", "")).strip(),
+        "user_id": str(profile_data.get("user_id", "")).strip(),
+        "fastboot_pass_token": str(profile_data.get("fastboot_pass_token", "")).strip(),
+        "fastboot_user_id": str(profile_data.get("fastboot_user_id", "")).strip(),
+        "fastboot_device_id": str(profile_data.get("fastboot_device_id", "")).strip(),
+        "fastboot_region": str(profile_data.get("fastboot_region", "Singapore")).strip() or "Singapore",
+    }
+
+    result = []
+    replaced = False
+    target_lower = name.lower()
+    for item in list(profiles or []):
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("name", "")).strip().lower() == target_lower:
+            result.append(clean_entry)
+            replaced = True
+        else:
+            result.append(dict(item))
+    if not replaced:
+        result.append(clean_entry)
+    return result
+
+
+def delete_profile(profiles: list, name: str) -> list:
+    """Belirtilen isimdeki profili listeden çıkar."""
+    target_lower = (name or "").strip().lower()
+    if not target_lower:
+        return list(profiles or [])
+    return [
+        dict(item)
+        for item in list(profiles or [])
+        if isinstance(item, dict) and str(item.get("name", "")).strip().lower() != target_lower
+    ]
+
+
+# ═══════════════════════════════════════════════════════════════════
+# GÜVENLİ LOG MASKELEME
+# ═══════════════════════════════════════════════════════════════════
+
+def mask_sensitive_text(text: str, secrets: list | None = None, placeholder: str = "***GİZLENDİ***") -> str:
+    """Forumda paylaşmadan önce token, çerez ve kullanıcı ID bilgilerini maskele."""
+    masked = str(text or "")
+    for secret in sorted({str(s).strip() for s in (secrets or []) if s and len(str(s).strip()) >= 5}, key=len, reverse=True):
+        masked = masked.replace(secret, placeholder)
+
+    patterns = (
+        r"(new_bbs_serviceToken|passToken|serviceToken|popRunToken|ssecurity)(\s*[=:]\s*[\"']?)([^;\s\"',}]+)",
+        r"(Token bulundu:\s*|Token found:\s*)(\S+)",
+        r"(Token:\s*)([0-9a-fA-F]{12,}(?:\.\.\.)?|[A-Za-z0-9_=-]{20,}(?:\.\.\.)?)",
+        r"(User ID bulundu:\s*|User ID:\s*|userId=)(\d{5,})",
+    )
+    for pattern in patterns:
+        masked = re.sub(pattern, rf"\g<1>{placeholder}", masked, flags=re.IGNORECASE)
+    return masked
+
+
+# ═══════════════════════════════════════════════════════════════════
+# SUNUCU SAATİ SAPMA ANALİZİ VE FEEDTIME ÖNERİSİ
+# ═══════════════════════════════════════════════════════════════════
+
+def analyze_attack_timing(records: list, target_beijing: datetime | None, current_feedtime_ms: int):
+    """
+    Başvuru isteklerinin RTT ve HTTP Date başlıklarını analiz ederek
+    bir sonraki gün için Feedtime önerisi hesapla.
+    """
+    if not records:
+        return None
+
+    rtts = [float(r["rtt_ms"]) for r in records if r.get("rtt_ms") is not None]
+    if not rtts:
+        return None
+
+    median_rtt_ms = statistics.median(rtts)
+    min_rtt_ms = min(rtts)
+    max_rtt_ms = max(rtts)
+
+    parsed_server_times = []
+    for r in records:
+        raw_date = r.get("server_date_raw")
+        if not raw_date or raw_date == "Bilinmiyor":
+            continue
+        try:
+            dt = parsedate_to_datetime(raw_date)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            parsed_server_times.append(dt.astimezone(BEIJING_TZ))
+        except Exception:
+            pass
+
+    first_server_time = min(parsed_server_times).strftime("%H:%M:%S") if parsed_server_times else "—"
+    last_server_time = max(parsed_server_times).strftime("%H:%M:%S") if parsed_server_times else "—"
+
+    if target_beijing is None:
+        rec_ft, _, quality = recommend_timing(median_rtt_ms)
+        return {
+            "mode": "test",
+            "sample_count": len(records),
+            "median_rtt_ms": median_rtt_ms,
+            "min_rtt_ms": min_rtt_ms,
+            "max_rtt_ms": max_rtt_ms,
+            "early_count": 0,
+            "ontime_count": 0,
+            "late_count": 0,
+            "median_offset_ms": 0.0,
+            "first_server_time": first_server_time,
+            "last_server_time": last_server_time,
+            "current_feedtime_ms": int(current_feedtime_ms),
+            "recommended_feedtime_ms": int(rec_ft),
+            "verdict_tr": f"Test modunda {len(records)} istek ölçüldü (Medyan RTT: {median_rtt_ms:.0f}ms, {quality}).",
+            "verdict_en": f"Measured {len(records)} requests in test mode (Median RTT: {median_rtt_ms:.0f}ms).",
+        }
+
+    early_count = 0
+    ontime_count = 0
+    late_count = 0
+    for sdt in parsed_server_times:
+        sec_diff = (sdt - target_beijing).total_seconds()
+        if sec_diff < 0:
+            early_count += 1
+        elif sec_diff < 1.0:
+            ontime_count += 1
+        else:
+            late_count += 1
+
+    offsets_ms = []
+    for r in records:
+        sent_bj = r.get("sent_beijing")
+        rtt = r.get("rtt_ms")
+        if sent_bj is not None and rtt is not None:
+            est_arrival = sent_bj + timedelta(milliseconds=float(rtt) / 2.0)
+            offsets_ms.append((est_arrival - target_beijing).total_seconds() * 1000.0)
+
+    median_offset_ms = statistics.median(offsets_ms) if offsets_ms else 0.0
+    cur_ft = int(current_feedtime_ms)
+
+    if early_count > late_count and ontime_count == 0:
+        delta = max(60, min(350, int(abs(median_offset_ms) * 0.6)))
+        rec_raw = cur_ft - delta
+        verdict_tr = "İstekler 00:00:00 öncesi (23:59:59) ulaştı — Feedtime düşürülmeli."
+        verdict_en = "Requests arrived before 00:00:00 (23:59:59) — decrease Feedtime."
+    elif late_count > early_count and ontime_count == 0:
+        delta = max(60, min(400, int(max(abs(median_offset_ms), median_rtt_ms) * 0.5)))
+        rec_raw = cur_ft + delta
+        verdict_tr = "İstekler 00:00:01 sonrası (geç) ulaştı — Feedtime artırılmalı."
+        verdict_en = "Requests arrived at 00:00:01+ (late) — increase Feedtime."
+    elif ontime_count > 0:
+        fine = int(max(-80, min(80, median_offset_ms * 0.35)))
+        rec_raw = cur_ft + fine
+        verdict_tr = f"{ontime_count} istek tam 00:00:00 penceresine isabet etti!"
+        verdict_en = f"{ontime_count} request(s) hit the exact 00:00:00 window!"
+    else:
+        rec_raw, _, _ = recommend_timing(median_rtt_ms)
+        verdict_tr = f"Medyan RTT ({median_rtt_ms:.0f}ms) bazlı öneri hesaplandı."
+        verdict_en = f"Calculated recommendation from median RTT ({median_rtt_ms:.0f}ms)."
+
+    rec_clamped = max(50, min(2500, int(round(rec_raw / 10.0) * 10)))
+    return {
+        "mode": "scheduled",
+        "sample_count": len(records),
+        "median_rtt_ms": median_rtt_ms,
+        "min_rtt_ms": min_rtt_ms,
+        "max_rtt_ms": max_rtt_ms,
+        "early_count": early_count,
+        "ontime_count": ontime_count,
+        "late_count": late_count,
+        "median_offset_ms": median_offset_ms,
+        "first_server_time": first_server_time,
+        "last_server_time": last_server_time,
+        "current_feedtime_ms": cur_ft,
+        "recommended_feedtime_ms": rec_clamped,
+        "verdict_tr": verdict_tr,
+        "verdict_en": verdict_en,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════
+# GİTHUB OTOMATİK GÜNCELLEME KONTROLÜ
+# ═══════════════════════════════════════════════════════════════════
+
+def parse_version_tuple(version_str: str) -> tuple:
+    """Sürüm etiketini (v2.2.0 -> (2, 2, 0)) sayısal tuple'a çevir."""
+    cleaned = str(version_str or "").strip().lstrip("vV")
+    nums = [int(n) for n in re.findall(r"\d+", cleaned)]
+    return tuple(nums) if nums else (0,)
+
+
+def check_github_update(repo: str, current_version: str = APP_VERSION, timeout: float = 6.0) -> dict:
+    """GitHub Releases API üzerinden en son sürümü kontrol et."""
+    repo_clean = str(repo or "").strip().strip("/")
+    if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo_clean):
+        return {
+            "ok": False,
+            "error": "Geçerli bir GitHub deposu tanımlı değil (format: kullanici/depo).",
+        }
+
+    url = f"https://api.github.com/repos/{repo_clean}/releases/latest"
+    http = urllib3.PoolManager(timeout=urllib3.Timeout(connect=timeout, read=timeout), retries=False)
+    try:
+        resp = http.request(
+            "GET",
+            url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"HyperOSBootloaderUnlocker/{current_version}",
+            },
+        )
+        if resp.status == 404:
+            return {"ok": False, "error": f"{repo_clean} deposunda henüz yayınlanmış bir Release bulunamadı."}
+        if resp.status != 200:
+            return {"ok": False, "error": f"GitHub API hatası (HTTP {resp.status})"}
+
+        data = json.loads(resp.data.decode("utf-8"))
+        tag_name = str(data.get("tag_name") or "").strip()
+        if not tag_name:
+            return {"ok": False, "error": "Release etiket bilgisi alınamadı."}
+
+        has_update = parse_version_tuple(tag_name) > parse_version_tuple(current_version)
+        return {
+            "ok": True,
+            "has_update": has_update,
+            "current_version": current_version,
+            "latest_version": tag_name.lstrip("vV"),
+            "tag_name": tag_name,
+            "name": str(data.get("name") or tag_name),
+            "html_url": str(data.get("html_url") or f"https://github.com/{repo_clean}/releases"),
+            "body": str(data.get("body") or "")[:600],
+        }
+    except Exception as e:
+        return {"ok": False, "error": f"Güncelleme kontrolü bağlantı hatası: {e}"}
+    finally:
+        try:
+            http.clear()
+        except Exception:
+            pass
 
