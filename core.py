@@ -29,8 +29,8 @@ import urllib3
 # ═══════════════════════════════════════════════════════════════════
 
 APP_NAME = "HyperOS Bootloader Unlocker"
-APP_VERSION = "2.2.0"
-APP_VERSION_TUPLE = (2, 2, 0, 0)
+APP_VERSION = "2.2.1"
+APP_VERSION_TUPLE = (2, 2, 1, 0)
 COPYRIGHT = "Copyright © 2026 SerdarOnline"
 DEFAULT_GITHUB_REPO = ""
 

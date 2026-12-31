@@ -45,9 +45,10 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from selenium import webdriver
 from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException
+from selenium.webdriver.chrome.options import Options as ChromeOptions
 from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.chrome.webdriver import WebDriver as ChromeWebDriver
 
 from core import (
     APP_NAME,
@@ -122,7 +123,7 @@ def _create_chrome_driver(log_signal, options):
     """Önce Selenium Manager ile, başarısız olursa varsa webdriver-manager ile Chrome başlat."""
     try:
         log_signal.emit("🔄 ChromeDriver hazırlanıyor (Selenium Manager)...", "info")
-        return webdriver.Chrome(options=options)
+        return ChromeWebDriver(options=options)
     except Exception as sm_error:
         try:
             from webdriver_manager.chrome import ChromeDriverManager
@@ -134,7 +135,7 @@ def _create_chrome_driver(log_signal, options):
             "warning",
         )
         driver_path = ChromeDriverManager().install()
-        return webdriver.Chrome(service=Service(driver_path), options=options)
+        return ChromeWebDriver(service=Service(driver_path), options=options)
 
 
 class TokenFetcherThread(QThread):
@@ -160,7 +161,7 @@ class TokenFetcherThread(QThread):
         try:
             self.log_signal.emit("🌐 Tarayıcı açılıyor...", "info")
 
-            options = webdriver.ChromeOptions()
+            options = ChromeOptions()
             options.add_argument("--start-maximized")
             options.add_argument("--disable-blink-features=AutomationControlled")
             options.add_argument("--disable-dev-shm-usage")
@@ -440,7 +441,7 @@ class FastbootLoginThread(QThread):
         driver = None
         try:
             self.log_signal.emit("🌐 Mi Hesabı giriş tarayıcısı açılıyor (unlockApi)...", "info")
-            options = webdriver.ChromeOptions()
+            options = ChromeOptions()
             options.add_argument("--start-maximized")
             options.add_argument("--disable-blink-features=AutomationControlled")
             options.add_argument("--disable-dev-shm-usage")

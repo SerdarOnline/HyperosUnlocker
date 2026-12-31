@@ -1,4 +1,4 @@
-# HyperOS Bootloader Unlocker v2.2.0 Requirements
+# HyperOS Bootloader Unlocker v2.2.1 Requirements
 # Copyright © 2026 SerdarOnline
 
 # GUI Framework

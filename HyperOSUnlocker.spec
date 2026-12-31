@@ -1,9 +1,33 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
-from PyInstaller.utils.hooks import collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 binaries = []
 binaries += collect_dynamic_libs('selenium')
+
+hiddenimports = [
+    'core',
+    'fastboot_unlock',
+    'i18n',
+    'pyaes',
+    'requests',
+    'selenium.webdriver.common.selenium_manager',
+    'selenium.webdriver.common.driver_finder',
+    'selenium.webdriver.common.options',
+    'selenium.webdriver.common.proxy',
+    'selenium.webdriver.common.desired_capabilities',
+    'selenium.webdriver.common.by',
+    'selenium.webdriver.common.keys',
+    'selenium.webdriver.common.service',
+    'selenium.webdriver.common.utils',
+    'selenium.webdriver.common.timeouts',
+    'selenium.webdriver.common.window',
+    'selenium.webdriver.common.alert',
+    'selenium.webdriver.common.cookie',
+]
+hiddenimports += collect_submodules('selenium.webdriver.chrome')
+hiddenimports += collect_submodules('selenium.webdriver.chromium')
+hiddenimports += collect_submodules('selenium.webdriver.remote')
 
 
 a = Analysis(
@@ -11,7 +35,7 @@ a = Analysis(
     pathex=[],
     binaries=binaries,
     datas=[('xiaomi.ico', '.'), ('forum_logo.png', '.')],
-    hiddenimports=['core', 'fastboot_unlock', 'i18n', 'pyaes', 'requests'],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

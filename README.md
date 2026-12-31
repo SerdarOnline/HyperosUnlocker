@@ -4,7 +4,7 @@
 
 <p><strong>Xiaomi HyperOS cihazlar için milisaniyelik hassasiyetli izin başvurusu, 2. aşama Fastboot kilit açma ve ADB/USB sürücü yönetim aracı</strong></p>
 
-[![Version](https://img.shields.io/badge/Version-v2.2.0-2563EB?style=for-the-badge&logo=semver&logoColor=white)](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.0)
+[![Version](https://img.shields.io/badge/Version-v2.2.1-2563EB?style=for-the-badge&logo=semver&logoColor=white)](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.1)
 ![Platform](https://img.shields.io/badge/Platform-Windows_10%2F11-0078D6?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDMuNDQ5TDkuNzUgMi4xdjkuNDUxSDBtMTAuOTQ5LTkuNjAyTDI0IDB2MTEuNEgxMC45NDlNMCAxMi42aDkuNzV2OS40NTFMMCAyMC42OTlNMTAuOTQ5IDEyLjZIMjRWMjRsLTEyLjktMS44MDEiLz48L3N2Zz4%3D)
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/License-Proprietary-DC2626?style=for-the-badge&logo=adguard&logoColor=white)
@@ -21,7 +21,7 @@
 
 <br>
 
-[📥 İndir (v2.2.0)](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.0) · [🧠 Kullanılan Teknikler](#-kullanılan-teknikler-ve-mühendislik-mimarisi) · [🛠️ Kurulum](#-kurulum) · [📖 Kullanım](#-kullanım-kılavuzu) · [❓ Sorun Giderme](#-sorun-giderme) · [🌐 MiuiTürkiye Forum](https://forum.miuiturkiye.net/)
+[📥 İndir (v2.2.1)](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.1) · [🧠 Kullanılan Teknikler](#-kullanılan-teknikler-ve-mühendislik-mimarisi) · [🛠️ Kurulum](#-kurulum) · [📖 Kullanım](#-kullanım-kılavuzu) · [❓ Sorun Giderme](#-sorun-giderme) · [🌐 MiuiTürkiye Forum](https://forum.miuiturkiye.net/)
 
 </div>
 
@@ -100,7 +100,7 @@ Proje yalnızca bir API istemcisi değil; ağ zamanlaması, kriptografi, tarayı
 
 ### 📥 Windows Kullanıcıları (Önerilen)
 
-1. [**Releases sayfasından `HyperOSUnlocker.exe` (v2.2.0)**](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.0) dosyasını indirin.
+1. [**Releases sayfasından `HyperOSUnlocker.exe` (v2.2.1)**](https://github.com/SerdarOnline/HyperosUnlocker/releases/tag/v2.2.1) dosyasını indirin.
 2. Dosyayı çift tıklayarak çalıştırın (kurulum gerektirmez).
 3. Windows Defender uyarısı çıkarsa: **"Daha fazla bilgi" → "Yine de çalıştır"**.
 
@@ -179,12 +179,12 @@ Program çalıştığında EXE/script yanında otomatik olarak `logs/` klasörü
 
 ```log
 ============================================================
-HyperOS Bootloader Unlocker v2.2.0 - Log Dosyası
-Başlangıç: 2026-12-17 14:30:55
+HyperOS Bootloader Unlocker v2.2.1 - Log Dosyası
+Başlangıç: 2026-12-31 14:30:55
 Copyright © 2026 SerdarOnline
 ============================================================
 
-[2026-12-17 14:30:55] [SUCCESS] 🚀 Program başlatıldı - HyperOS Bootloader Unlocker v2.2.0
+[2026-12-31 14:30:55] [SUCCESS] 🚀 Program başlatıldı - HyperOS Bootloader Unlocker v2.2.1
 [2026-12-17 14:30:55] [INFO] [NTP] time.cloudflare.com 54.45ms
 [2026-12-17 14:30:55] [INFO] [NTP] pool.ntp.org 26.65ms
 [2026-12-17 14:30:55] [SUCCESS] ✅ En hızlı NTP: pool.ntp.org (26.65ms) | Pekin: 19:30:55 | Türkiye: 14:30:55
@@ -249,7 +249,11 @@ HyperosUnlocker/
 
 ## 🔄 Değişiklik Günlüğü
 
-### `v2.2.0` — *17 Aralık 2026* ⭐ Güncel
+### `v2.2.1` — *31 Aralık 2026* ⭐ Güncel
+- 🐛 **EXE Tarayıcı Girişi Hatası Düzeltildi (`No module named 'selenium.webdriver.chrome.options'`):** Selenium 4'ün lazy (`__getattr__`) modül yükleme yapısı nedeniyle PyInstaller paketinde eksik kalan Chrome/Chromium/Remote alt modülleri statik import (`ChromeOptions`, `ChromeWebDriver`) ve `--collect-submodules`/`--hidden-import` ile eksiksiz paketlendi (`13 → 86` Selenium modülü + `selenium-manager.exe`).
+- 🛠️ **Temiz Build Yapılandırması:** `build_exe.py` geçici `.spec` çıktısını `build/` dizinine yönlendirir (`--specpath=build`) ve mutlak `--add-data` yolları kullanır; `HyperOSUnlocker.spec` yerel yollarla bozulmadan korunur.
+
+### `v2.2.0` — *17 Aralık 2026*
 - 📊 **Sunucu Saati Sapma Analizi & Otomatik Feedtime Önerisi** (HTTP `Date` + medyan RTT analizi ve tek tıkla uygulama)
 - ⏳ **Canlı Geri Sayım Sayacı & Ses/Tray Bildirimleri** (Pekin `00:00:00`'a geri sayım, 5 dk kala ve onay/kilit açma uyarısı)
 - 👤 **Çoklu Hesap Profilleri (`settings.json`)** (isimlendirerek kaydetme, tek tıkla geçiş, silme)
